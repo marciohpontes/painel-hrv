@@ -3,7 +3,7 @@ import Network
 
 /// Faz dentro do app o que o painel_carro.py fazia no iPhone:
 /// serve o painel e o carro 3D em http://localhost:8080 e responde
-/// /dados (carro), /busca (pesquisa do YouTube) e /spotinfo (nome da playlist).
+/// /dados (carro e posição do GPS) e /busca (pesquisa do YouTube).
 /// Só aceita conexões do próprio iPad (loopback).
 class ServidorLocal {
 
@@ -13,10 +13,12 @@ class ServidorLocal {
     private var listener: NWListener?
     private let pastaWeb: URL
     private let obd: OBDLeitor
+    private let gps: Localizacao
     private let inicio = Date()
 
-    init(obd: OBDLeitor) {
+    init(obd: OBDLeitor, gps: Localizacao) {
         self.obd = obd
+        self.gps = gps
         self.pastaWeb = Bundle.main.resourceURL!.appendingPathComponent("Web", isDirectory: true)
     }
 
@@ -87,7 +89,9 @@ class ServidorLocal {
         case "", "/", "/youtube", "/carro":
             arquivo(c, "index.html")
         case "/dados":
-            enviarJSON(c, dadosDoCarro())
+            var d = dadosDoCarro()
+            if let g = gps.atual() { d["gps"] = g }
+            enviarJSON(c, d)
         case "/busca":
             let termo = param("q").trimmingCharacters(in: .whitespaces)
             if termo.isEmpty { enviarJSON(c, ["videos": []]); return }
@@ -95,8 +99,6 @@ class ServidorLocal {
                 if let e = erro { self?.enviarJSON(c, ["erro": e]) }
                 else { self?.enviarJSON(c, ["videos": videos]) }
             }
-        case "/spotinfo":
-            spotInfo(param("url")) { [weak self] r in self?.enviarJSON(c, r) }
         default:
             arquivo(c, String(caminho.dropFirst()))
         }
@@ -197,19 +199,5 @@ class ServidorLocal {
         } else if let l = no as? [Any] {
             for item in l { acharVideos(item, &saida) }
         }
-    }
-
-    // MARK: /spotinfo — título e capa de um link do Spotify
-    private func spotInfo(_ link: String, pronto: @escaping ([String: Any]) -> Void) {
-        guard link.hasPrefix("https://open.spotify.com/") else { pronto(["erro": "link inválido"]); return }
-        var comps = URLComponents(string: "https://open.spotify.com/oembed")!
-        comps.queryItems = [URLQueryItem(name: "url", value: link)]
-        URLSession.shared.dataTask(with: comps.url!) { dados, _, erro in
-            guard let dados = dados,
-                  let info = (try? JSONSerialization.jsonObject(with: dados)) as? [String: Any] else {
-                pronto(["erro": erro?.localizedDescription ?? "falhou"]); return
-            }
-            pronto(["title": info["title"] as? String ?? "", "thumbnail_url": info["thumbnail_url"] as? String ?? ""])
-        }.resume()
     }
 }

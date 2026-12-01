@@ -13,7 +13,7 @@
    IDEA: a garagem de um prédio à noite; ao sair, a cidade em 3D
    PICTURE: o próprio carro, na garagem ou na cidade
    COLOUR: cinzas indo até o preto; o claro só no que se toca
-   LAYOUT: 2 colunas — carro+cidade | vídeo+música */
+   LAYOUT: 2 colunas — carro+cidade | YouTube */
 :root { --bg:#0a0a0b; --card:#131314; --card2:#1b1b1d; --linha:#2a2a2d; --ink:#e6e6e8; --sub:#8b8b91;
         --lav:#d4d4d8; --menta:#9a9aa0; --pessego:#6e6e74; --r:26px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; min-width: 0; }
@@ -63,6 +63,7 @@ iframe { border: 0; width: 100%; height: 100%; display: block; }
 #cardCarro.na-rua #garagem { opacity: 0; pointer-events: none; }
 /* o mapa no mesmo clima da garagem: menos cor, tons pastéis e sombrios */
 /* cidade em volumes simples: tudo em cinzas até o preto */
+#mapa3d { -webkit-filter: grayscale(.88) brightness(.7) contrast(1.15) sepia(.08); filter: grayscale(.88) brightness(.7) contrast(1.15) sepia(.08); }
 #cidade { overflow: hidden; }
 /* nomes de rua menores: mapa 30% maior, reduzido de volta (zoom compensado no código) */
 #cidade .mapa { width: 130%; height: 130%; -webkit-transform: scale(.7692); transform: scale(.7692); -webkit-transform-origin: 0 0; transform-origin: 0 0; background: #0a0a0b; }
@@ -101,6 +102,19 @@ body.sem3d #cidade .mapa { display: none; }
 #vistas { display: none; justify-content: center; margin-bottom: 8px; }
 #cardCarro.cheio:not(.na-rua) #vistas { display: flex; }
 #vistas .seg button { padding: 0 14px; }
+#formDestino { display: flex; align-items: center; }
+#formDestino button { margin-left: 6px; }
+#rotaBox { align-items: center; }
+#rotaBox button { margin-left: 10px; }
+#rotaTit { font-size: 18px; font-weight: 600; } #rotaSub { font-size: 13px; color: var(--sub); }
+#hudModo .seg { margin-right: 8px; }
+#chaveBox { display: none; position: absolute; left: 50%; top: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
+  z-index: 7; width: min(560px, 90%); border-radius: 26px; padding: 20px; flex-direction: column; }
+#chaveBox.aberta { display: flex; }
+#chaveBox p { margin: 0 0 12px; color: var(--sub); font-size: 15px; }
+#chaveBox .tit { white-space: normal; margin-bottom: 6px; }
+#chaveBox input { width: 100%; margin-bottom: 12px; }
+#chaveErro { color: #e0b4a8; font-size: 14px; margin-bottom: 10px; display: none; }
 #carga { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--sub); font-size: 14px; z-index: 2; pointer-events: none; }
 #toque { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 4; background: transparent; border-radius: 0; min-height: 0; }
 #cardCarro.cheio #toque { display: none; }
@@ -134,59 +148,52 @@ body.ascii #cidade .tinta { display: none; }
 #rData { font-size: 22px; color: var(--sub); margin-top: 10px; }
 #rNada { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; }
 /* com o relógio aberto, o player que está tocando vira um mini player embaixo (o mesmo player: a música não para) */
-body.relogio #ytArea.tocando-agora, body.relogio #spotArea.tocando-agora {
+body.relogio #ytArea.tocando-agora {
   position: fixed; z-index: 90; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); top: auto; right: auto;
   -webkit-transform: translateX(-50%); transform: translateX(-50%); width: min(380px, 86vw); height: min(214px, 26vh);
   border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
-body.relogio #spotArea.tocando-agora { height: 152px; }
 body.relogio #raiz { z-index: 81; visibility: hidden; }
 #telaRelogio.com-player { justify-content: flex-start; padding-top: calc(7vh + env(safe-area-inset-top)); }
 #telaRelogio.com-player #rHora { font-size: min(30vw, 34vh); }
 body.relogio .tocando-agora { visibility: visible; }
-body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, body.relogio .tocando-agora #spotCtrlMini { display: none !important; }
+body.relogio .tocando-agora .toque { display: none !important; }
 .musica { display: flex; align-items: center; background: var(--card); border-radius: 22px; padding: 12px 18px 12px 12px; margin: 0 8px; max-width: 46%; }
 .musica img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--card2); margin-right: 14px; flex: none; }
 .musica .tit { font-size: 16px; } .musica .sub { font-size: 13px; }
 #rFechar { position: absolute; right: calc(18px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); }
 @media (max-width: 820px) { #rMusicas { flex-direction: column; align-items: stretch; } .musica { max-width: none; margin: 6px 0; } }
 
-/* ===== coluna 2: vídeo e música ===== */
+/* ===== coluna 2: YouTube ===== */
 #cardMidia { flex: 1; min-height: 0; padding: 16px 16px 12px; }
-/* carrossel: deslize o dedo para trocar de app */
-#carrossel { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
-  -ms-overflow-style: none; scrollbar-width: none; margin: 0 -16px; }
-#carrossel::-webkit-scrollbar { display: none; }
-.pag { flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; padding: 0 16px; min-height: 0; }
-.abas { display: flex; background: var(--card2); border-radius: 999px; padding: 4px; }
-.aba { min-height: 40px; padding: 0 16px; font-size: 14px; background: transparent; color: var(--sub); }
-.aba.on { background: var(--lav); color: #0d0d0e; }
-.pontos { display: flex; justify-content: center; padding-top: 10px; flex-shrink: 0; }
-.pontos i { width: 7px; height: 7px; border-radius: 4px; background: #3a3a3e; margin: 0 4px; -webkit-transition: width .25s, background .25s; transition: width .25s, background .25s; }
-.pontos i.on { width: 22px; background: var(--lav); }
-/* um toque no player abre a tela cheia (só aparece quando já tem vídeo / playlist) */
+#ytPag { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* um toque no player abre a tela cheia (só aparece quando já tem vídeo) */
 .toque { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 3; background: transparent; border-radius: 0; min-height: 0; display: none; }
-#ytVazio[style*="none"] ~ #ytToque, #spotVazio[style*="none"] ~ #spotToque { display: block; }
+#ytVazio[style*="none"] ~ #ytToque { display: block; }
 .area.grande .toque { display: none !important; }
 .cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
-.cab button { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.cab button { min-height: 40px; padding: 0 16px; font-size: 14px; margin-left: 8px; }
+#ytConta.on { background: #2c2c30; }
+#contaMenu { display: none; }
+#cardMidia.menu #contaMenu { display: flex; }
+#cardMidia.menu #botoesYT { display: none; }
 .area { position: relative; background: var(--card2); overflow: hidden; border-radius: 20px; flex: 1; min-height: 0; }
 .area.grande { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; border-radius: 0; background: #000; }
+/* o vídeo em si: no app, a janela do YouTube (com a sua conta) fica exatamente aqui */
+#ytTela { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.area.grande #ytTela { top: calc(80px + env(safe-area-inset-top)); }
 .so-grande { display: none !important; }
 .area.grande .so-grande { display: flex !important; }
 .area.grande .so-mini { display: none !important; }
 #ytVazio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; background: var(--card2);
   flex-direction: column; color: var(--sub); font-weight: 500; }
 #ytVazio .play { width: 66px; height: 66px; border-radius: 33px; background: var(--lav); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
-#ytCtrlMini, #spotCtrlMini { position: absolute; right: 10px; top: 10px; z-index: 4; }
-#ytCtrlMini button, #spotCtrlMini button { min-height: 40px; padding: 0 14px; font-size: 13px; }
-#ytCtrlGrande, #spotCtrlGrande { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); z-index: 4; }
-#ytCtrlGrande > *, #spotCtrlGrande > * { margin-left: 8px; }
+#ytCtrlGrande { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); z-index: 4; }
+#ytCtrlGrande > * { margin-left: 8px; }
+#ytTitGrande { position: absolute; left: calc(22px + env(safe-area-inset-left)); top: calc(26px + env(safe-area-inset-top)); right: 360px; z-index: 4; }
 .escuro { background: rgba(17,18,25,.82); color: var(--ink); }
-.info { flex-shrink: 0; margin-top: 10px; }
-#spotVazio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 14px; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; color: var(--sub); font-size: 13px; }
-#spotVazio input { width: 100%; margin: 8px 0; font-size: 16px; padding: 10px 14px; }
-#spotVazio button { flex: none; }
-#spotArea.grande { padding: calc(76px + env(safe-area-inset-top)) 24px 24px; background: var(--bg); }
+.info { flex-shrink: 0; margin-top: 10px; display: flex; align-items: center; }
+.info > div { flex: 1; min-width: 0; }
+.info button { flex: none; margin-left: 10px; }
 
 /* busca de vídeos */
 .sobre { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 70; background: var(--bg); display: none; flex-direction: column;
@@ -250,22 +257,14 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   #btnCheio { min-width: 60px; }
   #btnAscii { min-width: 74px; font-size: 15px; }
   #carga { font-size: 17px; }
-  /* vídeo e música */
+  /* YouTube */
   #cardMidia { padding: 20px 20px 14px; }
-  #carrossel { margin: 0 -20px; }
-  .pag { padding: 0 20px; }
-  .aba { min-height: 48px; padding: 0 20px; font-size: 16px; }
   .cab { margin-bottom: 16px; }
   .cab button { min-height: 48px; padding: 0 20px; font-size: 16px; }
   .area { border-radius: 24px; }
   .info { margin-top: 14px; }
-  .pontos { padding-top: 14px; }
-  .pontos i { width: 9px; height: 9px; border-radius: 5px; }
-  .pontos i.on { width: 28px; }
   #ytVazio .play { width: 84px; height: 84px; border-radius: 42px; }
-  #ytCtrlMini button, #spotCtrlMini button { min-height: 46px; font-size: 15px; }
-  #spotVazio { padding: 20px; font-size: 16px; }
-  #spotVazio input { font-size: 18px; padding: 14px 18px; }
+  .info button { min-height: 48px; font-size: 16px; }
   /* busca: 5 vídeos por linha */
   #grade { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-gap: 22px; }
   .res .t { font-size: 17px; max-height: 46px; }
@@ -274,8 +273,7 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   /* relógio em tela cheia */
   #rSeg { font-size: 36px; }
   #rData { font-size: 30px; margin-top: 14px; }
-  body.relogio #ytArea.tocando-agora, body.relogio #spotArea.tocando-agora { width: min(520px, 80vw); height: min(292px, 28vh); border-radius: 24px; }
-  body.relogio #spotArea.tocando-agora { height: 176px; }
+  body.relogio #ytArea.tocando-agora { width: min(520px, 80vw); height: min(292px, 28vh); border-radius: 24px; }
 }
 /* 12,9" em pé (1024 × 1366): o carro em cima e a mídia embaixo, sem rolar */
 @media (min-width: 900px) and (orientation: portrait) {
@@ -293,16 +291,17 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
     <button id="clima"><div id="temp">--°</div><div id="climaTxt">Toque para definir a cidade</div></button>
   </div>
   <form id="cidadeBox" class="linha" action="#">
-    <input id="cidade" type="search" placeholder="Sua cidade (ex.: Campinas)" autocomplete="off">
+    <input id="cidadeNome" type="search" placeholder="Sua cidade (ex.: Campinas)" autocomplete="off">
     <button type="submit" class="acento">OK</button>
   </form>
 
   <div class="grade">
-    <!-- COLUNA 1: o carro na garagem 3D (o mapa fica no CarPlay) -->
+    <!-- COLUNA 1: o carro na garagem 3D ↔ na cidade 3D do Google (Rua) -->
     <div class="colA">
       <section class="card" id="cardCarro">
         <div class="palco">
           <div id="garagem"></div>
+          <div id="cidade"><div class="mapa" id="mapa3d"></div><div class="mapa" id="mapa2d"></div><div class="tinta"></div></div>
 
           <div id="fade"></div>
           <div id="carga">Abrindo a garagem…</div>
@@ -318,6 +317,7 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
         </div>
 
         <div class="hud" id="hudModo">
+          <div class="seg vidro"><button id="btnGaragem" class="on">Garagem</button><button id="btnRua">Rua</button></div>
           <button id="btnAscii" class="vidro" aria-pressed="false">ASCII</button>
           <button id="btnCheio" class="vidro" aria-label="Tela cheia">⤢</button>
         </div>
@@ -327,52 +327,44 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
             <button data-vista="frente">Frente</button><button data-vista="lateral">Lateral</button>
             <button data-vista="traseira">Traseira</button><button data-vista="interior">Interior</button>
             <button id="btnLuzes" class="on">Luzes</button></div></div>
+          <div id="rotaBox" class="vidro"><div><div id="rotaTit">—</div><div id="rotaSub"></div></div><button id="rotaLimpar" class="acento">Limpar</button></div>
+          <form id="formDestino" class="vidro" action="#"><input id="destino" type="search" placeholder="Para onde? (endereço ou lugar)" autocomplete="off"><button type="submit" class="acento">Ir</button></form>
         </div>
+
+        <form id="chaveBox" class="vidro" action="#">
+          <div class="tit">Chave do Google Maps</div>
+          <p>Para a cidade em 3D, cole aqui a sua chave da API do Google Maps (a mesma do painel_carro.py). Ela fica guardada só neste iPad, não vai para o GitHub.</p>
+          <div id="chaveErro"></div>
+          <input id="chaveTxt" type="text" placeholder="AIza..." autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="linha"><button type="submit" class="acento">Salvar</button><button type="button" id="chaveCancelar">Cancelar</button></div>
+        </form>
       </section>
     </div>
 
-    <!-- COLUNA 2: um card só; deslize para o lado para trocar YouTube ↔ Spotify, toque para tela cheia -->
+    <!-- COLUNA 2: YouTube (com a sua conta Google); toque no vídeo para tela cheia -->
     <div class="colB">
       <section class="card" id="cardMidia">
         <div class="cab">
-          <div class="abas"><button class="aba on" data-pag="0">YouTube</button><button class="aba" data-pag="1">Spotify</button></div>
-          <div><button id="ytPesquisar">Pesquisar</button><button id="spotTrocar" style="display:none">Trocar</button></div>
+          <div class="tit">YouTube</div>
+          <div id="botoesYT" class="linha"><button id="ytConta">Entrar</button><button id="ytPesquisar">Pesquisar</button></div>
+          <div id="contaMenu" class="linha"><button id="contaTrocar">Trocar conta</button><button id="contaSair">Sair</button><button id="contaVoltar" class="acento">Voltar</button></div>
         </div>
-        <div id="carrossel">
-          <div class="pag">
-            <div class="area" id="ytArea">
-              <iframe id="yt" allowfullscreen allow="encrypted-media" title="Vídeo"></iframe>
-              <button id="ytVazio"><span class="play"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0d0d0e" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"></path></svg></span>Pesquisar vídeo</button>
-              <button class="toque so-mini" id="ytToque" aria-label="Abrir o vídeo em tela cheia"></button>
-              <div id="ytCtrlMini" class="so-mini" style="display:none"><button class="escuro" id="ytGrande">Tela cheia</button></div>
-              <div id="ytCtrlGrande" class="so-grande">
-                <a id="ytApp" class="botao escuro" href="#">Abrir no app</a>
-                <button class="escuro" id="ytOutro">Outro vídeo</button>
-                <button class="acento" id="ytMini">Voltar</button>
-              </div>
+        <div id="ytPag">
+          <div class="area" id="ytArea">
+            <div id="ytTela"><iframe id="yt" allowfullscreen allow="autoplay; encrypted-media; fullscreen" title="Vídeo"></iframe></div>
+            <button id="ytVazio"><span class="play"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0d0d0e" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"></path></svg></span>Pesquisar vídeo</button>
+            <button class="toque so-mini" id="ytToque" aria-label="Abrir o vídeo em tela cheia"></button>
+            <div id="ytTitGrande" class="so-grande"><div class="tit" id="ytTit2"></div></div>
+            <div id="ytCtrlGrande" class="so-grande">
+              <button class="escuro" id="ytOutro">Outro vídeo</button>
+              <button class="acento" id="ytMini">Voltar</button>
             </div>
-            <div class="info"><div class="rot" id="ytRot">Pesquise um vídeo</div><div class="tit" id="ytTit">Nenhum vídeo ainda</div><div class="sub" id="ytSub">Toque em Pesquisar</div></div>
           </div>
-          <div class="pag">
-            <div class="area" id="spotArea">
-              <iframe id="spot" allow="autoplay; clipboard-write; encrypted-media; fullscreen" title="Spotify"></iframe>
-              <form id="spotVazio" action="#">
-                <div>Cole o link de uma playlist, álbum ou música (no Spotify: Compartilhar › Copiar link).</div>
-                <input id="spotLink" type="search" placeholder="https://open.spotify.com/..." autocomplete="off">
-                <button type="submit" class="acento">Tocar aqui</button>
-              </form>
-              <button class="toque so-mini" id="spotToque" aria-label="Abrir o Spotify em tela cheia"></button>
-              <div id="spotCtrlMini" class="so-mini" style="display:none"><button class="escuro" id="spotGrande">Tela cheia</button></div>
-              <div id="spotCtrlGrande" class="so-grande">
-                <a id="spotApp" class="botao escuro" href="https://open.spotify.com/">Abrir no app</a>
-                <button class="escuro" id="spotTrocar2">Trocar</button>
-                <button class="acento" id="spotMini">Voltar</button>
-              </div>
-            </div>
-            <div class="info"><div class="rot">Spotify</div><div class="sub">Prévias de 30 s sem login · música inteira no app</div></div>
+          <div class="info">
+            <div><div class="rot" id="ytRot">Pesquise um vídeo</div><div class="tit" id="ytTit">Nenhum vídeo ainda</div><div class="sub" id="ytSub">Toque em Pesquisar</div></div>
+            <button class="escuro" id="ytGrande" style="display:none">Tela cheia</button>
           </div>
         </div>
-        <div class="pontos"><i class="on"></i><i></i></div>
       </section>
     </div>
   </div>
@@ -440,15 +432,16 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   }
   $('clima').onclick = function () {
     var box = $('cidadeBox'); box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
-    if (box.style.display === 'flex') $('cidade').focus();
+    if (box.style.display === 'flex') $('cidadeNome').focus();
   };
   $('cidadeBox').onsubmit = function (e) {
     e.preventDefault();
-    var nome = $('cidade').value.trim(); if (!nome) return false;
+    var nome = $('cidadeNome').value.trim(); if (!nome) return false;
     getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=' + encodeURIComponent(nome), function (r) {
       if (!r.results || !r.results.length) { $('climaTxt').textContent = 'Cidade não encontrada'; return; }
       var g = r.results[0]; salvar('cidade', { nome: g.name, lat: g.latitude, lon: g.longitude });
-      $('cidadeBox').style.display = 'none'; $('cidade').value = ''; $('cidade').blur(); atualizarClima();
+      $('cidadeBox').style.display = 'none'; $('cidadeNome').value = ''; $('cidadeNome').blur(); atualizarClima();
+      cid = { nome: g.name, lat: g.latitude, lon: g.longitude }; if (!gpsAgora) pos = { lat: cid.lat, lng: cid.lon };
     });
     return false;
   };
@@ -456,14 +449,18 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
 
 
   // ---------- YouTube: mini player no card ou tela cheia (o mesmo player, sem recarregar)
+  // No app, o vídeo toca numa janela própria do YouTube (com a sua conta), posta por cima de #ytTela.
+  // Fora do app (navegador comum), usa o player embutido de sempre.
+  var nativo = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.painel);
+  function avisarApp(m) { if (nativo) { try { window.webkit.messageHandlers.painel.postMessage(m); } catch (e) {} } }
   var ytArea = $('ytArea');
-  function videoGrande() { addClasse(ytArea, 'grande'); }
-  function videoMini() { tirarClasse(ytArea, 'grande'); }
+  function videoGrande() { addClasse(ytArea, 'grande'); posicionarYT(); }
+  function videoMini() { tirarClasse(ytArea, 'grande'); posicionarYT(); }
   function carregarVideo(v, tela) {
-    $('yt').src = 'https://www.youtube.com/embed/' + v.id + '?playsinline=1&rel=0';
-    $('ytApp').href = 'https://www.youtube.com/watch?v=' + v.id;
-    $('ytVazio').style.display = 'none'; $('ytCtrlMini').style.display = 'block';
-    $('ytTit').textContent = v.titulo || 'Vídeo';
+    if (nativo) { $('yt').style.display = 'none'; avisarApp({ acao: 'video', id: v.id, auto: tela === 'grande' }); }
+    else $('yt').src = 'https://www.youtube.com/embed/' + v.id + '?playsinline=1&rel=0';
+    $('ytVazio').style.display = 'none'; $('ytGrande').style.display = '';
+    $('ytTit').textContent = v.titulo || 'Vídeo'; $('ytTit2').textContent = v.titulo || '';
     $('ytSub').textContent = (v.canal || '') + (v.duracao ? ' · ' + v.duracao : '');
     $('ytRot').textContent = 'Continuar assistindo';
     salvar('video', v); salvar('tocando', 'yt');
@@ -471,6 +468,38 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   }
   $('ytGrande').onclick = videoGrande;
   $('ytMini').onclick = videoMini;
+
+  // a janela do YouTube acompanha o card (e some quando algo fica por cima)
+  var ultimoQuadro = '';
+  function posicionarYT() {
+    if (!nativo) return;
+    var r = $('ytTela').getBoundingClientRect(), rel = temClasse(document.body, 'relogio');
+    var vis = !!ler('video', null) && $('ytVazio').style.display === 'none'
+      && !temClasse($('telaBusca'), 'aberta') && !temClasse($('cardCarro'), 'cheio')
+      && (!rel || temClasse(ytArea, 'tocando-agora')) && r.width > 20 && r.height > 20;
+    var raio = temClasse(ytArea, 'grande') ? 0 : 20;
+    var q = vis ? { acao: 'quadro', visivel: true, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), raio: raio }
+                : { acao: 'quadro', visivel: false };
+    var chave = JSON.stringify(q);
+    if (chave !== ultimoQuadro) { ultimoQuadro = chave; avisarApp(q); }
+  }
+  setInterval(posicionarYT, 250);
+  window.addEventListener('resize', function () { setTimeout(posicionarYT, 60); });
+
+  // conta Google: Entrar abre a tela de login do Google dentro do app
+  var logado = false;
+  window.ytConta = function (sim) {
+    logado = !!sim; $('ytConta').textContent = logado ? 'Conta ✓' : 'Entrar';
+    if (logado) addClasse($('ytConta'), 'on'); else tirarClasse($('ytConta'), 'on');
+    tirarClasse($('cardMidia'), 'menu');
+  };
+  $('ytConta').onclick = function () {
+    if (!nativo) { $('ytSub').textContent = 'O login funciona só no app Painel HR-V'; return; }
+    if (logado) addClasse($('cardMidia'), 'menu'); else avisarApp({ acao: 'login' });
+  };
+  $('contaTrocar').onclick = function () { tirarClasse($('cardMidia'), 'menu'); avisarApp({ acao: 'login' }); };
+  $('contaSair').onclick = function () { tirarClasse($('cardMidia'), 'menu'); avisarApp({ acao: 'sair' }); };
+  $('contaVoltar').onclick = function () { tirarClasse($('cardMidia'), 'menu'); };
 
   function abrirBusca() { addClasse($('telaBusca'), 'aberta'); }
   function fecharBusca() { tirarClasse($('telaBusca'), 'aberta'); }
@@ -510,55 +539,7 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   if (ultimo) carregarVideo(ultimo, 'mini');
 
 
-  // ---------- Spotify (player oficial incorporado; mesmo padrão mini / tela cheia)
-  function spotEmbed(link) {
-    var m = link.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]+)/);
-    return m ? 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] + '?utm_source=generator&theme=0' : null;
-  }
-  function mostrarSpotify() {
-    var link = ler('spotify', null), url = link ? spotEmbed(link) : null;
-    if (url) {
-      if ($('spot').src !== url) $('spot').src = url;
-      $('spotApp').href = link; $('spotVazio').style.display = 'none'; $('spotCtrlMini').style.display = 'block';
-    } else {
-      $('spotVazio').style.display = 'flex'; $('spotCtrlMini').style.display = 'none';
-    }
-  }
-  function trocarSpotify() { tirarClasse($('spotArea'), 'grande'); $('spotVazio').style.display = 'flex'; $('spotCtrlMini').style.display = 'none'; $('spotLink').focus(); }
-  $('spotTrocar').onclick = trocarSpotify; $('spotTrocar2').onclick = trocarSpotify;
-  $('spotGrande').onclick = function () { addClasse($('spotArea'), 'grande'); };
-  $('spotMini').onclick = function () { tirarClasse($('spotArea'), 'grande'); };
-  $('spotVazio').onsubmit = function (e) {
-    e.preventDefault();
-    var link = $('spotLink').value.trim();
-    if (!spotEmbed(link)) { $('spotLink').value = ''; $('spotLink').placeholder = 'Link não reconhecido'; return false; }
-    salvar('spotify', link); salvar('tocando', 'sp'); $('spotLink').value = ''; $('spotLink').blur(); mostrarSpotify(); return false;
-  };
-  mostrarSpotify();
-
-  // ---------- coluna de mídia: deslizar troca YouTube ↔ Spotify
-  var carrossel = $('carrossel'), abas = document.querySelectorAll('.aba'), pontos = document.querySelectorAll('.pontos i');
-  function marcarPagina(n) {
-    for (var i = 0; i < abas.length; i++) { if (i === n) { addClasse(abas[i], 'on'); addClasse(pontos[i], 'on'); } else { tirarClasse(abas[i], 'on'); tirarClasse(pontos[i], 'on'); } }
-    $('ytPesquisar').style.display = n === 0 ? '' : 'none';
-    $('spotTrocar').style.display = n === 1 ? '' : 'none';
-    salvar('pagMidia', n);
-  }
-  function irPagina(n, suave) {
-    var x = n * carrossel.clientWidth;
-    try { carrossel.scrollTo({ left: x, behavior: suave ? 'smooth' : 'auto' }); } catch (e) { carrossel.scrollLeft = x; }
-    marcarPagina(n);
-  }
-  var tScroll = null;
-  carrossel.addEventListener('scroll', function () {
-    clearTimeout(tScroll);
-    tScroll = setTimeout(function () { marcarPagina(Math.round(carrossel.scrollLeft / Math.max(1, carrossel.clientWidth))); }, 80);
-  });
-  for (var ab = 0; ab < abas.length; ab++) abas[ab].onclick = function () { irPagina(parseInt(this.getAttribute('data-pag'), 10), true); };
-  $('ytToque').onclick = function () { $('ytGrande').click(); };
-  $('spotToque').onclick = function () { $('spotGrande').click(); };
-  window.addEventListener('resize', function () { irPagina(ler('pagMidia', 0), false); });
-  setTimeout(function () { irPagina(ler('pagMidia', 0), false); }, 50);
+  $('ytToque').onclick = function () { videoGrande(); };
 
   // ---------- ASCII (garagem e mapa)
   var modoAscii = ler('ascii', false);
@@ -579,11 +560,10 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
     $('rData').textContent = dias[d.getDay()] + ', ' + d.getDate() + ' de ' + meses[d.getMonth()];
   }
   var tRel = null;
-  function quemToca() { return ler('tocando', ler('video', null) ? 'yt' : (ler('spotify', null) ? 'sp' : '')); }
   function abrirRelogio() {
     addClasse($('telaRelogio'), 'aberta'); addClasse(document.body, 'relogio');
-    var q = quemToca(), area = q === 'yt' ? $('ytArea') : (q === 'sp' ? $('spotArea') : null);
-    tirarClasse($('ytArea'), 'tocando-agora'); tirarClasse($('spotArea'), 'tocando-agora');
+    var area = ler('video', null) ? $('ytArea') : null;
+    tirarClasse(ytArea, 'grande'); tirarClasse(ytArea, 'tocando-agora');
     if (area) addClasse(area, 'tocando-agora');
     $('rNada').style.display = area ? 'none' : 'block';
     if (area) addClasse($('telaRelogio'), 'com-player'); else tirarClasse($('telaRelogio'), 'com-player');
@@ -591,17 +571,18 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
   }
   function fecharRelogio() {
     tirarClasse($('telaRelogio'), 'aberta'); tirarClasse(document.body, 'relogio');
-    tirarClasse($('ytArea'), 'tocando-agora'); tirarClasse($('spotArea'), 'tocando-agora'); clearInterval(tRel);
+    tirarClasse($('ytArea'), 'tocando-agora'); clearInterval(tRel);
   }
   $('hora').onclick = abrirRelogio; $('data').onclick = abrirRelogio;
   $('rFechar').onclick = fecharRelogio;
 
-  // ---------- dados do carro (vêm do iPhone)
+  // ---------- dados do carro (do adaptador OBD-II, ou simulados) e posição do GPS
   function buscarDados() {
     getJSON('/dados?t=' + Date.now(), function (d) {
       $('nVel').textContent = d.velocidade; $('nRpm').textContent = d.rpm;
       $('nTemp').textContent = d.temperatura; $('nComb').textContent = d.combustivel;
       $('status').textContent = 'Meu carro · ' + (d.modo === 'simulado' ? 'simulado' + (d.obd ? ' · ' + d.obd : '') : 'OBD-II ao vivo');
+      if (d.gps) { gpsAgora = d.gps; pos = { lat: d.gps.lat, lng: d.gps.lng }; moverCarroNoMapa(); } else gpsAgora = null;
     }, function () { $('status').textContent = 'Meu carro · sem dados'; }, 2000);
   }
   buscarDados(); setInterval(buscarDados, 1000);
@@ -942,6 +923,183 @@ body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, bod
     return { azimute: az, altura: altura, dia: diaK, dourado: dourado,
              forca: 0.25 + 1.0 * diaK, corLuz: dourado > 0.3 ? 0xffd9a0 : (diaK > 0.2 ? 0xfff4e0 : 0x9aa6c8) };
   }
+
+  // ===================== RUA: a cidade 3D do Google, com o carro e a rota =====================
+  //   A chave do Google Maps é digitada no app e fica só neste iPad (localStorage).
+  //   No Google Cloud, a chave precisa das APIs "Maps JavaScript API" e "Routes API"
+  //   e, se tiver restrição de sites, liberar http://localhost:8080/*
+  var gpsAgora = null, mapa = null, mapa2 = null, lib3d = null, carroMapa = null, linhaRota = null, linha2d = null,
+      marca2d = null, rotaAtual = null, mapsPronto = false, mapsCarregando = false, esperaMaps = [], depoisDaChave = null;
+  function chave() { return ler('chaveMaps', ''); }
+
+  function pedirChave(erro, depois) {
+    depoisDaChave = depois || null;
+    $('chaveErro').textContent = erro || ''; $('chaveErro').style.display = erro ? 'block' : 'none';
+    $('chaveTxt').value = ''; addClasse($('chaveBox'), 'aberta');
+    if (!temClasse(card, 'cheio')) cheio(true);
+    setTimeout(function () { $('chaveTxt').focus(); }, 300);
+  }
+  $('chaveBox').onsubmit = function (e) {
+    e.preventDefault();
+    var k = $('chaveTxt').value.trim();
+    if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) { $('chaveErro').textContent = 'Essa chave não parece certa (começa com AIza).'; $('chaveErro').style.display = 'block'; return false; }
+    salvar('chaveMaps', k); $('chaveTxt').blur(); tirarClasse($('chaveBox'), 'aberta');
+    if (mapsCarregando || mapsPronto) { location.reload(); return false; }   // trocou a chave: recomeça
+    var f = depoisDaChave; depoisDaChave = null; if (f) f();
+    return false;
+  };
+  $('chaveCancelar').onclick = function () { tirarClasse($('chaveBox'), 'aberta'); depoisDaChave = null; };
+  // o Google chama isto quando a chave é recusada
+  window.gm_authFailure = function () {
+    salvar('chaveMaps', ''); irGaragem();
+    pedirChave('O Google recusou a chave. Confira se a "Maps JavaScript API" está ativada e se http://localhost:8080/* está liberado.');
+  };
+
+  function carregarMaps(pronto) {
+    if (mapsPronto) { pronto(); return; }
+    esperaMaps.push(pronto);
+    if (mapsCarregando) return;
+    mapsCarregando = true;
+    window.__mapsOk = function () { mapsPronto = true; var l = esperaMaps; esperaMaps = []; for (var i = 0; i < l.length; i++) l[i](); };
+    var sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(chave()) +
+             '&v=beta&language=pt-BR&region=BR&loading=async&libraries=maps3d,routes&callback=__mapsOk';
+    sc.async = true;
+    sc.onerror = function () { mapsCarregando = false; esperaMaps = []; $('rotaTit').textContent = 'Sem internet para o mapa'; };
+    document.head.appendChild(sc);
+  }
+
+  function ondeEstou() { return gpsAgora ? { lat: gpsAgora.lat, lng: gpsAgora.lng } : { lat: cid.lat, lng: cid.lon }; }
+
+  async function criarMapa() {
+    if (mapa || mapa2) return;
+    var p = ondeEstou();
+    try {
+      lib3d = await google.maps.importLibrary('maps3d');
+      mapa = new lib3d.Map3DElement({ center: { lat: p.lat, lng: p.lng, altitude: 0 }, range: 260, tilt: 66, heading: 30,
+                                      mode: 'HYBRID', defaultUIHidden: true });
+      $('mapa3d').appendChild(mapa);
+      // o próprio carro na cidade (o mesmo modelo da garagem)
+      try {
+        carroMapa = new lib3d.Model3DElement({ src: location.origin + '/carro_hrv.glb', position: { lat: p.lat, lng: p.lng, altitude: 0 },
+                                               altitudeMode: 'CLAMP_TO_GROUND', orientation: { heading: 0, tilt: 270, roll: 90 }, scale: 1 });
+        mapa.append(carroMapa);
+      } catch (e1) {
+        carroMapa = new lib3d.Marker3DElement({ position: { lat: p.lat, lng: p.lng }, label: 'HR-V' }); mapa.append(carroMapa);
+      }
+    } catch (e) {
+      // sem 3D (chave sem acesso ao mapa 3D ou aparelho sem suporte): mapa 2D escurecido
+      addClasse(document.body, 'sem3d'); mapa = null;
+      mapa2 = new google.maps.Map($('mapa2d'), { center: p, zoom: 16, disableDefaultUI: true, gestureHandling: 'greedy', backgroundColor: '#0a0a0b' });
+      marca2d = new google.maps.Marker({ position: p, map: mapa2 });
+    }
+  }
+
+  function pertoDoCarro(dur) {
+    var p = ondeEstou(), rumo = gpsAgora && gpsAgora.rumo >= 0 ? gpsAgora.rumo : 30;
+    if (mapa) mapa.flyCameraTo({ endCamera: { center: { lat: p.lat, lng: p.lng, altitude: 0 }, range: 260, tilt: 66, heading: rumo }, durationMillis: dur || 1800 });
+    else if (mapa2) { mapa2.panTo(p); mapa2.setZoom(16); }
+  }
+  var ultimoMovido = null;
+  function moverCarroNoMapa() {
+    if (!carroMapa && !marca2d) return;
+    var p = ondeEstou();
+    if (carroMapa) {
+      carroMapa.position = { lat: p.lat, lng: p.lng, altitude: 0 };
+      if (carroMapa.orientation && gpsAgora && gpsAgora.rumo >= 0) carroMapa.orientation = { heading: gpsAgora.rumo, tilt: 270, roll: 90 };
+    }
+    if (marca2d) marca2d.setPosition(p);
+    // seguindo o carro (só na rua e sem rota na tela), a cada ~8 m
+    if (estado === 'rua' && !rotaAtual) {
+      var longe = !ultimoMovido || Math.abs(p.lat - ultimoMovido.lat) + Math.abs(p.lng - ultimoMovido.lng) > 0.00007;
+      if (longe) { ultimoMovido = p; if (mapa) mapa.center = { lat: p.lat, lng: p.lng, altitude: 0 }; else if (mapa2) mapa2.panTo(p); }
+    }
+  }
+
+  function marcarModo() {
+    if (estado === 'garagem') { addClasse($('btnGaragem'), 'on'); tirarClasse($('btnRua'), 'on'); }
+    else { tirarClasse($('btnGaragem'), 'on'); addClasse($('btnRua'), 'on'); }
+  }
+  function irRua(depois) {
+    if (!chave()) { pedirChave('', function () { irRua(depois); }); return; }
+    $('carga').textContent = 'Abrindo a cidade…';
+    carregarMaps(function () {
+      criarMapa().then(function () {
+        var entrar = function () {
+          estado = 'rua'; addClasse(card, 'na-rua'); marcarModo(); $('carga').textContent = '';
+          if (depois) depois(); else pertoDoCarro(2200);
+        };
+        if (estado === 'garagem') garagemRecuar(entrar); else entrar();
+      });
+    });
+  }
+  function irGaragem() {
+    estado = 'garagem'; tirarClasse(card, 'na-rua'); marcarModo(); garagemCameraPerto();
+  }
+  $('btnGaragem').onclick = irGaragem;
+  $('btnRua').onclick = function () { irRua(); };
+
+  // ---------- rota: do carro (ou da cidade do clima, se o iPad não souber onde está) até o destino
+  function pontoLL(p) { return { lat: typeof p.lat === 'function' ? p.lat() : p.lat, lng: typeof p.lng === 'function' ? p.lng() : p.lng }; }
+  function textoDist(m) { return m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1).replace('.', ',') + ' km' : Math.round(m) + ' m'; }
+  function textoTempo(s) { var min = Math.round(s / 60); return min >= 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : min + ' min'; }
+
+  async function calcularRota(destino) {
+    var origem = gpsAgora ? ondeEstou() : (cid.nome + ', Brasil');
+    var rl = await google.maps.importLibrary('routes');
+    if (rl.Route && rl.Route.computeRoutes) {          // Routes API (a nova)
+      var r = await rl.Route.computeRoutes({ origin: origem, destination: destino, travelMode: 'DRIVING', language: 'pt-BR', region: 'BR',
+                                             fields: ['path', 'distanceMeters', 'durationMillis'] });
+      if (!r.routes || !r.routes.length) throw new Error('sem rota');
+      var rt = r.routes[0];
+      return { pontos: rt.path.map(pontoLL), metros: rt.distanceMeters, segundos: (rt.durationMillis || 0) / 1000 };
+    }
+    var ds = new google.maps.DirectionsService();      // plano B: Directions (a antiga)
+    var res = await ds.route({ origin: origem, destination: destino, travelMode: 'DRIVING' });
+    var leg = res.routes[0].legs[0];
+    return { pontos: res.routes[0].overview_path.map(pontoLL), metros: leg.distance.value, segundos: leg.duration.value };
+  }
+
+  function mostrarRota(r, destino) {
+    limparLinha();
+    rotaAtual = r;
+    if (mapa && lib3d) {
+      linhaRota = new lib3d.Polyline3DElement({ path: r.pontos, strokeColor: 'rgba(230,230,232,0.95)', outerColor: 'rgba(10,10,11,0.85)',
+                                                strokeWidth: 10, outerWidth: 0.6, altitudeMode: 'CLAMP_TO_GROUND', drapesOnTerrain: true });
+      mapa.append(linhaRota);
+    } else if (mapa2) {
+      linha2d = new google.maps.Polyline({ path: r.pontos, map: mapa2, strokeColor: '#e6e6e8', strokeWeight: 6 });
+    }
+    // câmera bem afastada, com o trajeto inteiro
+    var la0 = 90, la1 = -90, ln0 = 180, ln1 = -180;
+    for (var i = 0; i < r.pontos.length; i++) { var q = r.pontos[i]; la0 = Math.min(la0, q.lat); la1 = Math.max(la1, q.lat); ln0 = Math.min(ln0, q.lng); ln1 = Math.max(ln1, q.lng); }
+    var cLat = (la0 + la1) / 2, cLng = (ln0 + ln1) / 2;
+    var vao = Math.max((la1 - la0) * 111000, (ln1 - ln0) * 111000 * Math.cos(cLat * Math.PI / 180));
+    if (mapa) mapa.flyCameraTo({ endCamera: { center: { lat: cLat, lng: cLng, altitude: 0 }, range: Math.max(800, vao * 1.9), tilt: 45, heading: 0 }, durationMillis: 2600 });
+    else if (mapa2) { var b = new google.maps.LatLngBounds(); for (var k = 0; k < r.pontos.length; k++) b.extend(r.pontos[k]); mapa2.fitBounds(b); }
+    $('rotaTit').textContent = textoTempo(r.segundos) + ' · ' + textoDist(r.metros);
+    $('rotaSub').textContent = 'até ' + destino + (gpsAgora ? '' : ' · saindo de ' + cid.nome + ' (o iPad está sem GPS)');
+    addClasse(card, 'com-rota');
+  }
+  function limparLinha() {
+    if (linhaRota) { linhaRota.remove(); linhaRota = null; }
+    if (linha2d) { linha2d.setMap(null); linha2d = null; }
+  }
+  $('rotaLimpar').onclick = function () { limparLinha(); rotaAtual = null; tirarClasse(card, 'com-rota'); pertoDoCarro(2000); };
+
+  $('formDestino').onsubmit = function (e) {
+    e.preventDefault();
+    var destino = $('destino').value.trim(); if (!destino) return false;
+    $('destino').blur();
+    irRua(function () {
+      $('rotaTit').textContent = 'Calculando a rota…'; $('rotaSub').textContent = destino; addClasse(card, 'com-rota');
+      calcularRota(destino).then(function (r) { mostrarRota(r, destino); $('destino').value = ''; },
+        function () { $('rotaTit').textContent = 'Não achei a rota'; $('rotaSub').textContent = 'Confira o endereço (e se a "Routes API" está ativada na chave)'; });
+    });
+    return false;
+  };
+  // tela cheia ligada/desligada: o mapa se ajusta sozinho; a janela do YouTube se reposiciona
+  reajustar.push(function () { posicionarYT(); });
 })();
 </script>
 </body>
