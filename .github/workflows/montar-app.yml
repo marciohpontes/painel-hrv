@@ -8,11 +8,11 @@ on:
 
 jobs:
   montar:
-    # três tipos de Mac da nuvem ao mesmo tempo: o que tiver vaga primeiro entrega o app
+    # dois tipos de Mac da nuvem ao mesmo tempo: o que tiver vaga primeiro entrega o app
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15-intel, macos-14, macos-15]
+        mac: [macos-15-intel, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
