@@ -8,13 +8,19 @@ on:
 
 jobs:
   montar:
-    runs-on: macos-15-intel   # Mac Intel da nuvem: fila menor que o arm64
+    # três tipos de Mac da nuvem ao mesmo tempo: o que tiver vaga primeiro entrega o app
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-14, macos-15]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
       - name: Escolher o Xcode 16 (gera apps para iPadOS 16)
         run: |
-          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | grep -v beta | sort -V | tail -1)
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
           xcodebuild -version
 
@@ -38,5 +44,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PainelHRV-ipa
+          name: PainelHRV-ipa-${{ matrix.mac }}
           path: PainelHRV.ipa
