@@ -1,0 +1,42 @@
+# Monta o app no Mac da nuvem do GitHub e entrega o arquivo PainelHRV.ipa
+# Alvo: iPad Pro 12,9" (1ª geração), iPadOS 16
+name: Montar app do iPad
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  montar:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Escolher o Xcode 16 (gera apps para iPadOS 16)
+        run: |
+          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+
+      - name: Instalar XcodeGen e criar o projeto
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar (sem assinatura; o Sideloadly assina no PC)
+        run: |
+          xcodebuild -project PainelHRV.xcodeproj -scheme PainelHRV \
+            -sdk iphoneos -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0
+
+      - name: Empacotar PainelHRV.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/PainelHRV.app Payload/
+          zip -qr PainelHRV.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PainelHRV-ipa
+          path: PainelHRV.ipa

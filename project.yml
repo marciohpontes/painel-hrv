@@ -1,0 +1,27 @@
+name: PainelHRV
+options:
+  bundleIdPrefix: com.painelhrv
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  PainelHRV:
+    type: application
+    platform: iOS
+    # feito só para o iPad Pro 12,9" (1ª geração), que vai até o iPadOS 16.7
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Web
+        type: folder
+      - path: Resources/LaunchScreen.storyboard
+    settings:
+      base:
+        PRODUCT_NAME: PainelHRV
+        PRODUCT_BUNDLE_IDENTIFIER: com.painelhrv.app
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+        ARCHS: arm64
+        ENABLE_BITCODE: NO
+    scheme: {}

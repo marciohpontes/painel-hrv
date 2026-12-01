@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Painel HR-V">
+<meta name="theme-color" content="#0a0a0b">
+<title>Painel HR-V</title>
+<style>
+/* VOICE: cockpit noturno, calmo, de videogame minimalista
+   IDEA: a garagem de um prédio à noite; ao sair, a cidade em 3D
+   PICTURE: o próprio carro, na garagem ou na cidade
+   COLOUR: cinzas indo até o preto; o claro só no que se toca
+   LAYOUT: 2 colunas — carro+cidade | vídeo+música */
+:root { --bg:#0a0a0b; --card:#131314; --card2:#1b1b1d; --linha:#2a2a2d; --ink:#e6e6e8; --sub:#8b8b91;
+        --lav:#d4d4d8; --menta:#9a9aa0; --pessego:#6e6e74; --r:26px; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; min-width: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+  font: 16px/1.4 -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif; }
+input { background: var(--card2); color: var(--ink); border: 1px solid var(--linha); border-radius: 18px;
+  padding: 13px 16px; font: inherit; font-size: 17px; -webkit-appearance: none; outline: none; }
+input:focus { border-color: var(--lav); }
+button, .botao { font: inherit; font-size: 15px; font-weight: 600; border: 0; border-radius: 999px; min-height: 48px;
+  padding: 0 20px; background: var(--card2); color: var(--ink); text-decoration: none; display: inline-flex;
+  align-items: center; justify-content: center; -webkit-transition: -webkit-transform .15s, background .2s; transition: transform .15s, background .2s; }
+button:active, .botao:active { -webkit-transform: scale(.95); transform: scale(.95); }
+.acento { background: var(--lav); color: #0d0d0e; }
+.menta { background: #3a3a3e; color: var(--ink); }
+.vidro { background: rgba(17,18,25,.72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.06); }
+iframe { border: 0; width: 100%; height: 100%; display: block; }
+.rot { font-size: 12px; color: var(--sub); letter-spacing: .3px; }
+.tit { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 14px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.linha { display: flex; align-items: center; }
+.linha > * + * { margin-left: 8px; }
+
+/* ===== estrutura ===== */
+#raiz { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); }
+.topo { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 14px; flex-shrink: 0; }
+#hora { font-size: 54px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
+#data { font-size: 15px; color: var(--sub); margin-top: 4px; }
+#clima { background: transparent; text-align: right; padding: 0; display: block; min-height: 0; font-weight: 400; }
+#temp { font-size: 34px; font-weight: 300; line-height: 1; }
+#climaTxt { font-size: 13px; color: var(--sub); margin-top: 4px; }
+#cidadeBox { display: none; margin-bottom: 12px; flex-shrink: 0; }
+#cidadeBox input { flex: 1; }
+.grade { flex: 1; min-height: 0; display: flex; }
+.colA { flex: 1.45; display: flex; flex-direction: column; margin-right: 16px; }
+.colB { flex: 1; display: flex; flex-direction: column; }
+.card { background: var(--card); border-radius: var(--r); overflow: hidden; position: relative; display: flex; flex-direction: column; }
+
+/* ===== card do carro (garagem ↔ cidade 3D) ===== */
+#cardCarro { flex: 1; min-height: 0; }
+#cardCarro.cheio { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; border-radius: 0; }
+.palco { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+#garagem, #cidade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -webkit-transition: opacity .9s ease; transition: opacity .9s ease; }
+#garagem canvas { display: block; touch-action: none; }
+#cidade { opacity: 0; pointer-events: none; }
+#cardCarro.na-rua #cidade { opacity: 1; pointer-events: auto; }
+#cardCarro.na-rua #garagem { opacity: 0; pointer-events: none; }
+/* o mapa no mesmo clima da garagem: menos cor, tons pastéis e sombrios */
+/* cidade em volumes simples: tudo em cinzas até o preto */
+#cidade { overflow: hidden; }
+/* nomes de rua menores: mapa 30% maior, reduzido de volta (zoom compensado no código) */
+#cidade .mapa { width: 130%; height: 130%; -webkit-transform: scale(.7692); transform: scale(.7692); -webkit-transform-origin: 0 0; transform-origin: 0 0; background: #0a0a0b; }
+#cidade gmp-map-3d { width: 100%; height: 100%; display: block; }
+#cidade .tinta { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 100%); }
+#mapa2d { display: none; -webkit-filter: invert(92%) grayscale(1) brightness(80%) contrast(1.2); filter: invert(92%) grayscale(1) brightness(80%) contrast(1.2); }
+body.sem3d #mapa2d { display: block; }
+body.sem3d #cidade .mapa { display: none; }
+#fade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--bg); opacity: 0; pointer-events: none;
+  -webkit-transition: opacity .45s; transition: opacity .45s; z-index: 3; }
+
+.hud { position: absolute; z-index: 5; }
+#hudDados { left: 14px; top: 14px; border-radius: 22px; padding: 12px 16px; pointer-events: none; }
+#cardCarro.cheio #hudDados { top: calc(14px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
+#vel { font-size: 46px; font-weight: 200; line-height: 1; }
+#vel small { font-size: 14px; color: var(--sub); margin-left: 4px; }
+.mini { display: flex; margin-top: 8px; }
+.mini > div { margin-right: 18px; }
+.mini .n { font-size: 19px; font-weight: 300; }
+.mini .t { font-size: 11px; color: var(--sub); }
+#status { font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+#hudModo { right: 14px; top: 14px; display: flex; }
+#cardCarro.cheio #hudModo { top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
+.seg { display: flex; padding: 4px; border-radius: 999px; }
+.seg button { min-height: 44px; padding: 0 16px; background: transparent; color: var(--sub); }
+.seg button.on { background: var(--lav); color: #0d0d0e; }
+#btnCheio { margin-left: 8px; min-width: 52px; padding: 0 14px; }
+#hudBaixo { left: 14px; right: 14px; bottom: 14px; }
+#cardCarro.cheio #hudBaixo { bottom: calc(14px + env(safe-area-inset-bottom)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); }
+#formDestino { border-radius: 999px; padding: 6px; }
+#formDestino input { flex: 1; border-radius: 999px; background: rgba(32,33,45,.9); border-color: transparent; }
+#rotaBox { display: none; border-radius: 24px; padding: 12px 14px 12px 18px; margin-bottom: 8px; }
+#cardCarro.com-rota #rotaBox { display: flex; }
+#rotaBox > div:first-child { flex: 1; }
+#vistas { display: none; justify-content: center; margin-bottom: 8px; }
+#cardCarro.cheio:not(.na-rua) #vistas { display: flex; }
+#vistas .seg button { padding: 0 14px; }
+#carga { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--sub); font-size: 14px; z-index: 2; pointer-events: none; }
+#toque { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 4; background: transparent; border-radius: 0; min-height: 0; }
+#cardCarro.cheio #toque { display: none; }
+
+/* ===== arte ASCII ===== */
+.asciiTela b { font-weight: inherit; }
+.asciiTela .lz { color: #f3dca0; text-shadow: 0 0 5px rgba(255,210,120,.45); }
+.asciiTela .mz { color: #b9ab88; }
+.asciiTela { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #050506; color: #e9dfc6; overflow: hidden; opacity: .78;
+  /* cada caractere recebe a cor da luz no ponto: claro e amarelado onde a luz bate, cinza-frio na sombra */
+  color: #6f7178;
+  font-family: "SF Mono", Menlo, Courier, monospace !important; }
+.asciiTela table { width: 100%; height: 100%; }
+#btnAscii { margin-left: 8px; min-width: 64px; padding: 0 14px; font-family: "SF Mono", Menlo, monospace; font-size: 13px; }
+#btnAscii.on { background: var(--lav); color: #0d0d0e; }
+/* mapa no "estilo ASCII": a cidade em alto contraste vista através de uma grade de caracteres */
+#luzSol { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; mix-blend-mode: soft-light; }
+#asciiMapa { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 1;
+  background-color: #000; mix-blend-mode: lighten; opacity: .9; }
+body.ascii #asciiMapa { display: block; }
+body.ascii #cidade .tinta { display: none; }
+
+/* ===== relógio em tela cheia ===== */
+#hora, #data { cursor: pointer; }
+#telaRelogio { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 80; background: #050506; display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(20px + env(safe-area-inset-top)) 24px calc(20px + env(safe-area-inset-bottom)); }
+#telaRelogio.aberta { display: flex; }
+#rHora { font-size: min(34vw, 46vh); font-weight: 100; line-height: .9; letter-spacing: -0.04em; }
+#rSeg { font-size: 26px; color: var(--sub); font-weight: 300; margin-top: 6px; }
+#rData { font-size: 22px; color: var(--sub); margin-top: 10px; }
+#rNada { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; }
+/* com o relógio aberto, o player que está tocando vira um mini player embaixo (o mesmo player: a música não para) */
+body.relogio #ytArea.tocando-agora, body.relogio #spotArea.tocando-agora {
+  position: fixed; z-index: 90; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); top: auto; right: auto;
+  -webkit-transform: translateX(-50%); transform: translateX(-50%); width: min(380px, 86vw); height: min(214px, 26vh);
+  border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+body.relogio #spotArea.tocando-agora { height: 152px; }
+body.relogio #raiz { z-index: 81; visibility: hidden; }
+#telaRelogio.com-player { justify-content: flex-start; padding-top: calc(7vh + env(safe-area-inset-top)); }
+#telaRelogio.com-player #rHora { font-size: min(30vw, 34vh); }
+body.relogio .tocando-agora { visibility: visible; }
+body.relogio .tocando-agora .toque, body.relogio .tocando-agora #ytCtrlMini, body.relogio .tocando-agora #spotCtrlMini { display: none !important; }
+.musica { display: flex; align-items: center; background: var(--card); border-radius: 22px; padding: 12px 18px 12px 12px; margin: 0 8px; max-width: 46%; }
+.musica img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--card2); margin-right: 14px; flex: none; }
+.musica .tit { font-size: 16px; } .musica .sub { font-size: 13px; }
+#rFechar { position: absolute; right: calc(18px + env(safe-area-inset-right)); top: calc(16px + env(safe-area-inset-top)); }
+@media (max-width: 820px) { #rMusicas { flex-direction: column; align-items: stretch; } .musica { max-width: none; margin: 6px 0; } }
+
+/* ===== coluna 2: vídeo e música ===== */
+#cardMidia { flex: 1; min-height: 0; padding: 16px 16px 12px; }
+/* carrossel: deslize o dedo para trocar de app */
+#carrossel { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  -ms-overflow-style: none; scrollbar-width: none; margin: 0 -16px; }
+#carrossel::-webkit-scrollbar { display: none; }
+.pag { flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; padding: 0 16px; min-height: 0; }
+.abas { display: flex; background: var(--card2); border-radius: 999px; padding: 4px; }
+.aba { min-height: 40px; padding: 0 16px; font-size: 14px; background: transparent; color: var(--sub); }
+.aba.on { background: var(--lav); color: #0d0d0e; }
+.pontos { display: flex; justify-content: center; padding-top: 10px; flex-shrink: 0; }
+.pontos i { width: 7px; height: 7px; border-radius: 4px; background: #3a3a3e; margin: 0 4px; -webkit-transition: width .25s, background .25s; transition: width .25s, background .25s; }
+.pontos i.on { width: 22px; background: var(--lav); }
+/* um toque no player abre a tela cheia (só aparece quando já tem vídeo / playlist) */
+.toque { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 3; background: transparent; border-radius: 0; min-height: 0; display: none; }
+#ytVazio[style*="none"] ~ #ytToque, #spotVazio[style*="none"] ~ #spotToque { display: block; }
+.area.grande .toque { display: none !important; }
+.cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+.cab button { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.area { position: relative; background: var(--card2); overflow: hidden; border-radius: 20px; flex: 1; min-height: 0; }
+.area.grande { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; border-radius: 0; background: #000; }
+.so-grande { display: none !important; }
+.area.grande .so-grande { display: flex !important; }
+.area.grande .so-mini { display: none !important; }
+#ytVazio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; background: var(--card2);
+  flex-direction: column; color: var(--sub); font-weight: 500; }
+#ytVazio .play { width: 66px; height: 66px; border-radius: 33px; background: var(--lav); display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+#ytCtrlMini, #spotCtrlMini { position: absolute; right: 10px; top: 10px; z-index: 4; }
+#ytCtrlMini button, #spotCtrlMini button { min-height: 40px; padding: 0 14px; font-size: 13px; }
+#ytCtrlGrande, #spotCtrlGrande { position: absolute; right: calc(14px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); z-index: 4; }
+#ytCtrlGrande > *, #spotCtrlGrande > * { margin-left: 8px; }
+.escuro { background: rgba(17,18,25,.82); color: var(--ink); }
+.info { flex-shrink: 0; margin-top: 10px; }
+#spotVazio { position: absolute; left: 0; top: 0; width: 100%; height: 100%; padding: 14px; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; color: var(--sub); font-size: 13px; }
+#spotVazio input { width: 100%; margin: 8px 0; font-size: 16px; padding: 10px 14px; }
+#spotVazio button { flex: none; }
+#spotArea.grande { padding: calc(76px + env(safe-area-inset-top)) 24px 24px; background: var(--bg); }
+
+/* busca de vídeos */
+.sobre { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 70; background: var(--bg); display: none; flex-direction: column;
+  padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); }
+.sobre.aberta { display: flex; }
+#ytForm input { flex: 1; }
+#resultados { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 14px; }
+#grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-gap: 18px; padding-bottom: 24px; }
+.res { background: transparent; padding: 0; display: block; text-align: left; font-weight: 400; border-radius: 0; min-height: 0; }
+.res img { width: 100%; height: auto; border-radius: 16px; display: block; background: var(--card2); }
+.res .t { font-size: 15px; font-weight: 500; margin-top: 8px; max-height: 40px; overflow: hidden; }
+.res .c { font-size: 13px; color: var(--sub); margin-top: 2px; }
+#ytMsg { font-size: 15px; color: var(--sub); margin-top: 12px; }
+
+/* celular em pé / telas estreitas: uma coluna que rola */
+@media (max-width: 820px) {
+  #raiz { overflow-y: auto; -webkit-overflow-scrolling: touch; display: block; }
+  .grade { display: block; }
+  .colA { margin: 0 0 16px; height: 66vh; min-height: 420px; }
+  #cardMidia { height: 62vh; min-height: 400px; flex: none; margin-bottom: 8px; }
+  #hora { font-size: 42px; }
+  #grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #vel { font-size: 32px; }
+  #hudDados .mini { display: none; }
+  #hudDados { padding: 10px 14px; }
+  #hudDados { top: 72px; }
+  #cardCarro.cheio #hudDados { top: calc(72px + env(safe-area-inset-top)); }
+  .seg button { padding: 0 12px; font-size: 14px; }
+}
+
+/* ===== iPad Pro 12,9" (1366 × 1024 pontos) — o único iPad do projeto =====
+   Letras mais fáceis de ler com o carro andando e botões maiores para o dedo
+   acertar de primeira. Vale deitado e em pé. */
+@media (min-width: 900px) {
+  :root { --r: 30px; }
+  html, body { font-size: 18px; }
+  #raiz { padding: calc(22px + env(safe-area-inset-top)) calc(26px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(26px + env(safe-area-inset-left)); }
+  .topo { margin-bottom: 20px; }
+  #hora { font-size: 80px; letter-spacing: -2px; }
+  #data { font-size: 19px; margin-top: 6px; }
+  #temp { font-size: 48px; }
+  #climaTxt { font-size: 16px; margin-top: 6px; }
+  .colA { margin-right: 22px; }
+  input { font-size: 20px; padding: 16px 20px; border-radius: 22px; }
+  button, .botao { font-size: 17px; min-height: 56px; padding: 0 24px; }
+  .rot { font-size: 14px; }
+  .tit { font-size: 22px; }
+  .sub { font-size: 16px; }
+  /* dados do carro */
+  #hudDados { left: 20px; top: 20px; padding: 16px 22px; border-radius: 26px; }
+  #vel { font-size: 68px; }
+  #vel small { font-size: 17px; }
+  .mini { margin-top: 10px; }
+  .mini > div { margin-right: 24px; }
+  .mini .n { font-size: 26px; }
+  .mini .t { font-size: 13px; }
+  #status { font-size: 14px; margin-bottom: 6px; }
+  #hudModo { right: 20px; top: 20px; }
+  #hudBaixo { left: 20px; right: 20px; bottom: 20px; }
+  .seg button { min-height: 52px; padding: 0 20px; }
+  #btnCheio { min-width: 60px; }
+  #btnAscii { min-width: 74px; font-size: 15px; }
+  #carga { font-size: 17px; }
+  /* vídeo e música */
+  #cardMidia { padding: 20px 20px 14px; }
+  #carrossel { margin: 0 -20px; }
+  .pag { padding: 0 20px; }
+  .aba { min-height: 48px; padding: 0 20px; font-size: 16px; }
+  .cab { margin-bottom: 16px; }
+  .cab button { min-height: 48px; padding: 0 20px; font-size: 16px; }
+  .area { border-radius: 24px; }
+  .info { margin-top: 14px; }
+  .pontos { padding-top: 14px; }
+  .pontos i { width: 9px; height: 9px; border-radius: 5px; }
+  .pontos i.on { width: 28px; }
+  #ytVazio .play { width: 84px; height: 84px; border-radius: 42px; }
+  #ytCtrlMini button, #spotCtrlMini button { min-height: 46px; font-size: 15px; }
+  #spotVazio { padding: 20px; font-size: 16px; }
+  #spotVazio input { font-size: 18px; padding: 14px 18px; }
+  /* busca: 5 vídeos por linha */
+  #grade { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-gap: 22px; }
+  .res .t { font-size: 17px; max-height: 46px; }
+  .res .c { font-size: 15px; }
+  #ytMsg { font-size: 17px; }
+  /* relógio em tela cheia */
+  #rSeg { font-size: 36px; }
+  #rData { font-size: 30px; margin-top: 14px; }
+  body.relogio #ytArea.tocando-agora, body.relogio #spotArea.tocando-agora { width: min(520px, 80vw); height: min(292px, 28vh); border-radius: 24px; }
+  body.relogio #spotArea.tocando-agora { height: 176px; }
+}
+/* 12,9" em pé (1024 × 1366): o carro em cima e a mídia embaixo, sem rolar */
+@media (min-width: 900px) and (orientation: portrait) {
+  .grade { flex-direction: column; }
+  .colA { flex: 1.15; margin: 0 0 22px; }
+  .colB { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { #garagem, #cidade, #fade { transition: none; } }
+</style>
+</head>
+<body>
+<div id="raiz">
+  <div class="topo">
+    <div><div id="hora">--:--</div><div id="data"></div></div>
+    <button id="clima"><div id="temp">--°</div><div id="climaTxt">Toque para definir a cidade</div></button>
+  </div>
+  <form id="cidadeBox" class="linha" action="#">
+    <input id="cidade" type="search" placeholder="Sua cidade (ex.: Campinas)" autocomplete="off">
+    <button type="submit" class="acento">OK</button>
+  </form>
+
+  <div class="grade">
+    <!-- COLUNA 1: o carro na garagem 3D (o mapa fica no CarPlay) -->
+    <div class="colA">
+      <section class="card" id="cardCarro">
+        <div class="palco">
+          <div id="garagem"></div>
+
+          <div id="fade"></div>
+          <div id="carga">Abrindo a garagem…</div>
+        </div>
+        <button id="toque" aria-label="Abrir o carro em tela cheia"></button>
+
+        <div class="hud vidro" id="hudDados">
+          <div id="status">Meu carro · conectando…</div>
+          <div id="vel"><span id="nVel">—</span><small>km/h</small></div>
+          <div class="mini"><div><div class="n" id="nRpm">—</div><div class="t">rpm</div></div>
+            <div><div class="n" id="nTemp">—</div><div class="t">°C motor</div></div>
+            <div><div class="n" id="nComb">—</div><div class="t">% comb.</div></div></div>
+        </div>
+
+        <div class="hud" id="hudModo">
+          <button id="btnAscii" class="vidro" aria-pressed="false">ASCII</button>
+          <button id="btnCheio" class="vidro" aria-label="Tela cheia">⤢</button>
+        </div>
+
+        <div class="hud" id="hudBaixo">
+          <div id="vistas"><div class="seg vidro">
+            <button data-vista="frente">Frente</button><button data-vista="lateral">Lateral</button>
+            <button data-vista="traseira">Traseira</button><button data-vista="interior">Interior</button>
+            <button id="btnLuzes" class="on">Luzes</button></div></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- COLUNA 2: um card só; deslize para o lado para trocar YouTube ↔ Spotify, toque para tela cheia -->
+    <div class="colB">
+      <section class="card" id="cardMidia">
+        <div class="cab">
+          <div class="abas"><button class="aba on" data-pag="0">YouTube</button><button class="aba" data-pag="1">Spotify</button></div>
+          <div><button id="ytPesquisar">Pesquisar</button><button id="spotTrocar" style="display:none">Trocar</button></div>
+        </div>
+        <div id="carrossel">
+          <div class="pag">
+            <div class="area" id="ytArea">
+              <iframe id="yt" allowfullscreen allow="encrypted-media" title="Vídeo"></iframe>
+              <button id="ytVazio"><span class="play"><svg width="26" height="26" viewBox="0 0 24 24" fill="#0d0d0e" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"></path></svg></span>Pesquisar vídeo</button>
+              <button class="toque so-mini" id="ytToque" aria-label="Abrir o vídeo em tela cheia"></button>
+              <div id="ytCtrlMini" class="so-mini" style="display:none"><button class="escuro" id="ytGrande">Tela cheia</button></div>
+              <div id="ytCtrlGrande" class="so-grande">
+                <a id="ytApp" class="botao escuro" href="#">Abrir no app</a>
+                <button class="escuro" id="ytOutro">Outro vídeo</button>
+                <button class="acento" id="ytMini">Voltar</button>
+              </div>
+            </div>
+            <div class="info"><div class="rot" id="ytRot">Pesquise um vídeo</div><div class="tit" id="ytTit">Nenhum vídeo ainda</div><div class="sub" id="ytSub">Toque em Pesquisar</div></div>
+          </div>
+          <div class="pag">
+            <div class="area" id="spotArea">
+              <iframe id="spot" allow="autoplay; clipboard-write; encrypted-media; fullscreen" title="Spotify"></iframe>
+              <form id="spotVazio" action="#">
+                <div>Cole o link de uma playlist, álbum ou música (no Spotify: Compartilhar › Copiar link).</div>
+                <input id="spotLink" type="search" placeholder="https://open.spotify.com/..." autocomplete="off">
+                <button type="submit" class="acento">Tocar aqui</button>
+              </form>
+              <button class="toque so-mini" id="spotToque" aria-label="Abrir o Spotify em tela cheia"></button>
+              <div id="spotCtrlMini" class="so-mini" style="display:none"><button class="escuro" id="spotGrande">Tela cheia</button></div>
+              <div id="spotCtrlGrande" class="so-grande">
+                <a id="spotApp" class="botao escuro" href="https://open.spotify.com/">Abrir no app</a>
+                <button class="escuro" id="spotTrocar2">Trocar</button>
+                <button class="acento" id="spotMini">Voltar</button>
+              </div>
+            </div>
+            <div class="info"><div class="rot">Spotify</div><div class="sub">Prévias de 30 s sem login · música inteira no app</div></div>
+          </div>
+        </div>
+        <div class="pontos"><i class="on"></i><i></i></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- relógio em tela cheia, com só a música embaixo -->
+<div id="telaRelogio" role="dialog" aria-label="Relógio">
+  <button id="rFechar" class="escuro">Fechar</button>
+  <div id="rHora">--:--</div><div id="rSeg">00</div><div id="rData"></div>
+  <div id="rNada" class="sub">Nada tocando</div>
+</div>
+
+<!-- busca de vídeos -->
+<div class="sobre" id="telaBusca">
+  <form class="linha" id="ytForm" action="#">
+    <input id="ytBusca" type="search" placeholder="Pesquisar vídeos no YouTube" autocomplete="off">
+    <button type="submit" class="acento">Pesquisar</button>
+    <button type="button" id="buscaFechar">Fechar</button>
+  </form>
+  <div id="ytMsg"></div>
+  <div id="resultados"><div id="grade"></div></div>
+</div>
+
+<script src="three/three.min.js"></script>
+<script src="three/GLTFLoader.js"></script>
+<script src="three/OrbitControls.js"></script>
+<script src="three/RoomEnvironment.js"></script>
+<script src="three/Reflector.js"></script>
+<script src="three/AsciiEffect.js"></script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function ler(k, p) { try { var v = localStorage.getItem(k); return v === null ? p : JSON.parse(v); } catch (e) { return p; } }
+  function salvar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function dois(n) { return (n < 10 ? '0' : '') + n; }
+  function temClasse(el, c) { return (' ' + el.className + ' ').indexOf(' ' + c + ' ') >= 0; }
+  function addClasse(el, c) { if (!temClasse(el, c)) el.className = (el.className + ' ' + c).replace(/^\s+/, ''); }
+  function tirarClasse(el, c) { el.className = (' ' + el.className + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, ''); }
+  function getJSON(url, ok, erro, tempo) {
+    var x = new XMLHttpRequest(); x.open('GET', url); x.timeout = tempo || 10000;
+    x.onload = function () { try { ok(JSON.parse(x.responseText)); } catch (e) { if (erro) erro(); } };
+    x.onerror = x.ontimeout = function () { if (erro) erro(); };
+    x.send();
+  }
+
+  // ---------- relógio
+  var dias = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+  var meses = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function relogio() {
+    var d = new Date();
+    $('hora').textContent = dois(d.getHours()) + ':' + dois(d.getMinutes());
+    $('data').textContent = dias[d.getDay()] + ', ' + d.getDate() + ' de ' + meses[d.getMonth()];
+  }
+  relogio(); setInterval(relogio, 1000);
+
+  // ---------- clima (Open-Meteo, sem chave)
+  var codigos = {0:'Céu limpo',1:'Quase limpo',2:'Parcialmente nublado',3:'Nublado',45:'Neblina',48:'Neblina',51:'Garoa',53:'Garoa',55:'Garoa forte',61:'Chuva fraca',63:'Chuva',65:'Chuva forte',80:'Pancadas de chuva',81:'Pancadas de chuva',82:'Pancadas fortes',95:'Trovoadas',96:'Trovoadas',99:'Trovoadas'};
+  function atualizarClima() {
+    var c = ler('cidade', { nome: 'São Paulo', lat: -23.55, lon: -46.63 });
+    getJSON('https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon + '&current_weather=true&timezone=auto',
+      function (r) {
+        $('temp').textContent = Math.round(r.current_weather.temperature) + '°';
+        $('climaTxt').textContent = c.nome + ' · ' + (codigos[r.current_weather.weathercode] || '');
+      });
+  }
+  $('clima').onclick = function () {
+    var box = $('cidadeBox'); box.style.display = box.style.display === 'flex' ? 'none' : 'flex';
+    if (box.style.display === 'flex') $('cidade').focus();
+  };
+  $('cidadeBox').onsubmit = function (e) {
+    e.preventDefault();
+    var nome = $('cidade').value.trim(); if (!nome) return false;
+    getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=' + encodeURIComponent(nome), function (r) {
+      if (!r.results || !r.results.length) { $('climaTxt').textContent = 'Cidade não encontrada'; return; }
+      var g = r.results[0]; salvar('cidade', { nome: g.name, lat: g.latitude, lon: g.longitude });
+      $('cidadeBox').style.display = 'none'; $('cidade').value = ''; $('cidade').blur(); atualizarClima();
+    });
+    return false;
+  };
+  atualizarClima(); setInterval(atualizarClima, 15 * 60 * 1000);
+
+
+  // ---------- YouTube: mini player no card ou tela cheia (o mesmo player, sem recarregar)
+  var ytArea = $('ytArea');
+  function videoGrande() { addClasse(ytArea, 'grande'); }
+  function videoMini() { tirarClasse(ytArea, 'grande'); }
+  function carregarVideo(v, tela) {
+    $('yt').src = 'https://www.youtube.com/embed/' + v.id + '?playsinline=1&rel=0';
+    $('ytApp').href = 'https://www.youtube.com/watch?v=' + v.id;
+    $('ytVazio').style.display = 'none'; $('ytCtrlMini').style.display = 'block';
+    $('ytTit').textContent = v.titulo || 'Vídeo';
+    $('ytSub').textContent = (v.canal || '') + (v.duracao ? ' · ' + v.duracao : '');
+    $('ytRot').textContent = 'Continuar assistindo';
+    salvar('video', v); salvar('tocando', 'yt');
+    if (tela === 'grande') videoGrande(); else videoMini();
+  }
+  $('ytGrande').onclick = videoGrande;
+  $('ytMini').onclick = videoMini;
+
+  function abrirBusca() { addClasse($('telaBusca'), 'aberta'); }
+  function fecharBusca() { tirarClasse($('telaBusca'), 'aberta'); }
+  $('ytPesquisar').onclick = abrirBusca;
+  $('ytVazio').onclick = abrirBusca;
+  $('ytOutro').onclick = function () { videoMini(); abrirBusca(); };
+  $('buscaFechar').onclick = fecharBusca;
+
+  function mostrarResultados(lista) {
+    var box = $('grade'); box.innerHTML = '';
+    for (var i = 0; i < lista.length; i++) {
+      (function (v) {
+        var btn = document.createElement('button'); btn.className = 'res'; btn.type = 'button';
+        var img = document.createElement('img'); img.src = 'https://i.ytimg.com/vi/' + v.id + '/mqdefault.jpg'; img.alt = '';
+        var t = document.createElement('div'); t.className = 't'; t.textContent = v.titulo || 'Vídeo';
+        var c = document.createElement('div'); c.className = 'c'; c.textContent = (v.canal || '') + (v.duracao ? ' · ' + v.duracao : '');
+        btn.appendChild(img); btn.appendChild(t); btn.appendChild(c);
+        btn.onclick = function () { fecharBusca(); carregarVideo(v, 'grande'); };   // escolheu = tela cheia
+        box.appendChild(btn);
+      })(lista[i]);
+    }
+  }
+  $('ytForm').onsubmit = function (e) {
+    e.preventDefault();
+    var termo = $('ytBusca').value.trim(); if (!termo) return false;
+    $('ytBusca').blur(); $('ytMsg').textContent = 'Pesquisando...';
+    getJSON('/busca?q=' + encodeURIComponent(termo), function (r) {
+      if (r.erro) { $('ytMsg').textContent = 'Não consegui pesquisar: ' + r.erro; return; }
+      $('ytMsg').textContent = r.videos.length ? '' : 'Nenhum vídeo encontrado';
+      mostrarResultados(r.videos); salvar('busca', { termo: termo, videos: r.videos });
+    }, function () { $('ytMsg').textContent = 'Sem internet para pesquisar'; }, 20000);
+    return false;
+  };
+  var busca = ler('busca', null);
+  if (busca) { $('ytBusca').value = busca.termo; mostrarResultados(busca.videos); }
+  var ultimo = ler('video', null);
+  if (ultimo) carregarVideo(ultimo, 'mini');
+
+
+  // ---------- Spotify (player oficial incorporado; mesmo padrão mini / tela cheia)
+  function spotEmbed(link) {
+    var m = link.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]+)/);
+    return m ? 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] + '?utm_source=generator&theme=0' : null;
+  }
+  function mostrarSpotify() {
+    var link = ler('spotify', null), url = link ? spotEmbed(link) : null;
+    if (url) {
+      if ($('spot').src !== url) $('spot').src = url;
+      $('spotApp').href = link; $('spotVazio').style.display = 'none'; $('spotCtrlMini').style.display = 'block';
+    } else {
+      $('spotVazio').style.display = 'flex'; $('spotCtrlMini').style.display = 'none';
+    }
+  }
+  function trocarSpotify() { tirarClasse($('spotArea'), 'grande'); $('spotVazio').style.display = 'flex'; $('spotCtrlMini').style.display = 'none'; $('spotLink').focus(); }
+  $('spotTrocar').onclick = trocarSpotify; $('spotTrocar2').onclick = trocarSpotify;
+  $('spotGrande').onclick = function () { addClasse($('spotArea'), 'grande'); };
+  $('spotMini').onclick = function () { tirarClasse($('spotArea'), 'grande'); };
+  $('spotVazio').onsubmit = function (e) {
+    e.preventDefault();
+    var link = $('spotLink').value.trim();
+    if (!spotEmbed(link)) { $('spotLink').value = ''; $('spotLink').placeholder = 'Link não reconhecido'; return false; }
+    salvar('spotify', link); salvar('tocando', 'sp'); $('spotLink').value = ''; $('spotLink').blur(); mostrarSpotify(); return false;
+  };
+  mostrarSpotify();
+
+  // ---------- coluna de mídia: deslizar troca YouTube ↔ Spotify
+  var carrossel = $('carrossel'), abas = document.querySelectorAll('.aba'), pontos = document.querySelectorAll('.pontos i');
+  function marcarPagina(n) {
+    for (var i = 0; i < abas.length; i++) { if (i === n) { addClasse(abas[i], 'on'); addClasse(pontos[i], 'on'); } else { tirarClasse(abas[i], 'on'); tirarClasse(pontos[i], 'on'); } }
+    $('ytPesquisar').style.display = n === 0 ? '' : 'none';
+    $('spotTrocar').style.display = n === 1 ? '' : 'none';
+    salvar('pagMidia', n);
+  }
+  function irPagina(n, suave) {
+    var x = n * carrossel.clientWidth;
+    try { carrossel.scrollTo({ left: x, behavior: suave ? 'smooth' : 'auto' }); } catch (e) { carrossel.scrollLeft = x; }
+    marcarPagina(n);
+  }
+  var tScroll = null;
+  carrossel.addEventListener('scroll', function () {
+    clearTimeout(tScroll);
+    tScroll = setTimeout(function () { marcarPagina(Math.round(carrossel.scrollLeft / Math.max(1, carrossel.clientWidth))); }, 80);
+  });
+  for (var ab = 0; ab < abas.length; ab++) abas[ab].onclick = function () { irPagina(parseInt(this.getAttribute('data-pag'), 10), true); };
+  $('ytToque').onclick = function () { $('ytGrande').click(); };
+  $('spotToque').onclick = function () { $('spotGrande').click(); };
+  window.addEventListener('resize', function () { irPagina(ler('pagMidia', 0), false); });
+  setTimeout(function () { irPagina(ler('pagMidia', 0), false); }, 50);
+
+  // ---------- ASCII (garagem e mapa)
+  var modoAscii = ler('ascii', false);
+  function aplicarAscii() {
+    if (modoAscii) addClasse(document.body, 'ascii'); else tirarClasse(document.body, 'ascii');
+    if (modoAscii) addClasse($('btnAscii'), 'on'); else tirarClasse($('btnAscii'), 'on');
+    $('btnAscii').setAttribute('aria-pressed', String(modoAscii));
+  }
+
+  $('btnAscii').onclick = function () { modoAscii = !modoAscii; salvar('ascii', modoAscii); aplicarAscii(); };
+  setTimeout(aplicarAscii, 100);
+
+  // ---------- relógio em tela cheia
+  function atualizarRelogioCheio() {
+    var d = new Date();
+    $('rHora').textContent = dois(d.getHours()) + ':' + dois(d.getMinutes());
+    $('rSeg').textContent = dois(d.getSeconds());
+    $('rData').textContent = dias[d.getDay()] + ', ' + d.getDate() + ' de ' + meses[d.getMonth()];
+  }
+  var tRel = null;
+  function quemToca() { return ler('tocando', ler('video', null) ? 'yt' : (ler('spotify', null) ? 'sp' : '')); }
+  function abrirRelogio() {
+    addClasse($('telaRelogio'), 'aberta'); addClasse(document.body, 'relogio');
+    var q = quemToca(), area = q === 'yt' ? $('ytArea') : (q === 'sp' ? $('spotArea') : null);
+    tirarClasse($('ytArea'), 'tocando-agora'); tirarClasse($('spotArea'), 'tocando-agora');
+    if (area) addClasse(area, 'tocando-agora');
+    $('rNada').style.display = area ? 'none' : 'block';
+    if (area) addClasse($('telaRelogio'), 'com-player'); else tirarClasse($('telaRelogio'), 'com-player');
+    atualizarRelogioCheio(); tRel = setInterval(atualizarRelogioCheio, 1000);
+  }
+  function fecharRelogio() {
+    tirarClasse($('telaRelogio'), 'aberta'); tirarClasse(document.body, 'relogio');
+    tirarClasse($('ytArea'), 'tocando-agora'); tirarClasse($('spotArea'), 'tocando-agora'); clearInterval(tRel);
+  }
+  $('hora').onclick = abrirRelogio; $('data').onclick = abrirRelogio;
+  $('rFechar').onclick = fecharRelogio;
+
+  // ---------- dados do carro (vêm do iPhone)
+  function buscarDados() {
+    getJSON('/dados?t=' + Date.now(), function (d) {
+      $('nVel').textContent = d.velocidade; $('nRpm').textContent = d.rpm;
+      $('nTemp').textContent = d.temperatura; $('nComb').textContent = d.combustivel;
+      $('status').textContent = 'Meu carro · ' + (d.modo === 'simulado' ? 'simulado' + (d.obd ? ' · ' + d.obd : '') : 'OBD-II ao vivo');
+    }, function () { $('status').textContent = 'Meu carro · sem dados'; }, 2000);
+  }
+  buscarDados(); setInterval(buscarDados, 1000);
+
+  // =====================================================================
+  //  CARRO: três estados
+  //   garagem → cena 3D própria (estacionamento de prédio), câmera perto
+  //   rua     → cidade 3D do Google, câmera perto do carro
+  //   rota    → cidade 3D + linha da rota, câmera bem afastada
+  //  Ao digitar um endereço na garagem: a câmera recua, a garagem some
+  //  e a cidade aparece já de longe, com o trajeto.
+  // =====================================================================
+  var card = $('cardCarro');
+  var estado = 'garagem';
+
+
+  var reajustar = [];
+  function avisarTamanho() { setTimeout(function () { for (var i = 0; i < reajustar.length; i++) reajustar[i](); }, 60); }
+  window.addEventListener('resize', avisarTamanho);
+
+  // ---------- tela cheia do card (o toque abre; ⤢ alterna)
+  function cheio(on) {
+    if (on) addClasse(card, 'cheio'); else tirarClasse(card, 'cheio');
+    $('btnCheio').textContent = on ? '✕' : '⤢';
+    avisarTamanho();
+  }
+  $('toque').onclick = function () { cheio(true); };
+  $('btnCheio').onclick = function () { cheio(!temClasse(card, 'cheio')); };
+
+
+  // ASCII: caracteres densos (onde a luz bate) em amarelo claro, médios em bege, leves ficam cinza
+  function colorirAscii(html) {
+    var nbsp = html.indexOf('&nbsp;') >= 0;
+    return html.split(/(<br\s*\/?>)/i).map(function (parte) {
+      if (/^<br/i.test(parte)) return parte;
+      var t = parte.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      return t.replace(/([cxo#%&@]+)|([=+*]+)|([^cxo#%&@=+*]+)/g, function (m, a, b, c) {
+        var e = (a || b || c).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        if (nbsp) e = e.replace(/ /g, '&nbsp;');
+        return a ? '<b class="lz">' + e + '</b>' : (b ? '<b class="mz">' + e + '</b>' : e);
+      });
+    }).join('');
+  }
+
+  // ---------- faróis LED, lanternas e neblinas acesos: brilho do material + halo em cada luz
+  function acenderFarois(raiz, tex) {
+    var halos = [], cores = { LED: 0xf2f6ff, NeblinaLED: 0xf2f6ff, Luz: 0xff3a26 };
+    raiz.updateMatrixWorld(true);
+    raiz.traverse(function (o) {
+      if (!o.isMesh || !o.material || !cores[o.material.name]) return;
+      o.material.emissiveIntensity = 2.4;
+      var pos = o.geometry.attributes.position, lados = [[0, 0, 0, 0], [0, 0, 0, 0]];
+      for (var v = 0; v < pos.count; v += 3) {
+        var k = pos.getX(v) < 0 ? 0 : 1;
+        lados[k][0] += pos.getX(v); lados[k][1] += pos.getY(v); lados[k][2] += pos.getZ(v); lados[k][3]++;
+      }
+      for (var l = 0; l < 2; l++) {
+        if (!lados[l][3]) continue;
+        var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: cores[o.material.name], blending: THREE.AdditiveBlending,
+                                                             depthWrite: false, transparent: true, opacity: 0.8 }));
+        var z = lados[l][2] / lados[l][3];
+        sp.position.set(lados[l][0] / lados[l][3], lados[l][1] / lados[l][3], z + (z > 0 ? 0.05 : -0.05));
+        sp.scale.set(o.material.name === 'Luz' ? 0.35 : 0.42, o.material.name === 'Luz' ? 0.25 : 0.3, 1);
+        o.parent.add(sp); halos.push(sp);
+      }
+    });
+    return halos;
+  }
+
+  // ===================== GARAGEM (three.js) =====================
+  var g = null;
+  function iniciarGaragem() {
+    // Feito só para o iPad Pro 12,9" (A9X, 4 GB, iPadOS 16): 3D completo, sem modo leve.
+    // Sombra principal em 2048 (a que fica embaixo do carro), as outras três em 1024,
+    // piso espelhado em 1024 e o dobro de poeira. Se um dia ficar lento, baixe estes números.
+    var LEVE = false;
+    var SOMBRA = 1024, SOMBRA_TOPO = 2048, ESPELHO = 1024, POEIRA = 400;
+    if (!window.THREE || !THREE.GLTFLoader || !THREE.OrbitControls) { $('carga').textContent = 'O 3D precisa de internet'; return; }
+    var box = $('garagem');
+    var cena = new THREE.Scene();
+    var fundo = new THREE.Color(0x070708); cena.background = fundo;
+    var cam = new THREE.PerspectiveCamera(34, 1, 0.05, 80);
+    var rend = new THREE.WebGLRenderer({ antialias: !LEVE, alpha: true });
+    rend.setPixelRatio(Math.min(1, (window.devicePixelRatio || 1) * 0.5));
+    rend.domElement.style.position = 'absolute'; rend.domElement.style.left = '0'; rend.domElement.style.top = '0'; rend.domElement.style.zIndex = '2'; rend.domElement.style.pointerEvents = 'none';   // resolução menor e ampliada sem suavizar: toque de console 32 bits
+    rend.domElement.style.imageRendering = 'pixelated';
+    rend.outputEncoding = THREE.sRGBEncoding;
+    rend.toneMapping = THREE.ACESFilmicToneMapping; rend.toneMappingExposure = 1.0;
+    rend.shadowMap.enabled = true; rend.shadowMap.type = THREE.PCFSoftShadowMap;   // sombras de verdade
+    box.appendChild(rend.domElement);
+    // arte ASCII: o mesmo 3D, redesenhado com caracteres (liga/desliga no botão ASCII)
+    var ascii = null;
+    if (THREE.AsciiEffect) {
+      ascii = new THREE.AsciiEffect(rend, " .'`^,:;-~=+*cxo#%&@", { invert: true, resolution: 0.18, color: false });
+      ascii.domElement.className = 'asciiTela'; ascii.domElement.style.display = 'none'; ascii.domElement.style.zIndex = '1'; ascii.domElement.style.pointerEvents = 'none';
+      box.appendChild(ascii.domElement);
+    }
+    // reflexos suaves na pintura e nos vidros
+    var reflexoCarro = null;   // reflexos só no carro (a garagem fica escura)
+    try { if (THREE.RoomEnvironment) { var pm = new THREE.PMREMGenerator(rend); reflexoCarro = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; } } catch (e) {}
+
+    // ---------- texturas feitas na hora (sem baixar nada)
+    function texCanvas(w, h, desenho) { var c = document.createElement('canvas'); c.width = w; c.height = h; desenho(c.getContext('2d'), w, h); var t = new THREE.CanvasTexture(c); return t; }
+    var texHalo = texCanvas(128, 128, function (x, w, h) { var g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+    var texConcreto = texCanvas(256, 256, function (x, w, h) { x.fillStyle = '#7a7a7e'; x.fillRect(0, 0, w, h);
+      for (var i = 0; i < 2600; i++) { var v = 100 + Math.random() * 60 | 0; x.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 3) + ',.18)'; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      x.strokeStyle = 'rgba(40,40,44,.35)'; x.lineWidth = 2; x.strokeRect(0, 0, w, h); });
+    texConcreto.wrapS = texConcreto.wrapT = THREE.RepeatWrapping; texConcreto.repeat.set(10, 10);
+
+    function mat(cor, rug, met, emi, ei) {
+      var m = new THREE.MeshStandardMaterial({ color: cor, roughness: rug, metalness: met || 0 });
+      if (emi) { m.emissive = new THREE.Color(emi); m.emissiveIntensity = ei || 1.6; }
+      return m;
+    }
+    function caixa(w, h, d, m, x, y, z) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); cena.add(o); return o; }
+    function solido(o) { o.userData.solido = true; return o; }   // chão e marcações: não viram ASCII
+    function halo(x, y, z, s, cor, op) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texHalo, color: cor || 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op || 0.55 }));
+      sp.position.set(x, y, z); sp.scale.set(s, s, 1); cena.add(sp); return sp;
+    }
+    function pocaDeLuz(x, z, s, op) {                    // círculo de luz no chão embaixo das luminárias
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: texHalo, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op || 0.16 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); solido(m); cena.add(m);
+    }
+
+    // ---------- piso espelhado: concreto polido que reflete as luzes
+    if (THREE.Reflector && !LEVE) {
+      var espelho = new THREE.Reflector(new THREE.PlaneGeometry(40, 40), { textureWidth: ESPELHO, textureHeight: ESPELHO, color: 0x3a3a3d });
+      espelho.rotation.x = -Math.PI / 2; espelho.position.y = -0.002; solido(espelho); cena.add(espelho);
+    }
+    var piso = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x121213, map: texConcreto, roughness: 0.6, metalness: 0.1, transparent: true, opacity: (THREE.Reflector && !LEVE) ? 0.9 : 1 }));
+    piso.rotation.x = -Math.PI / 2; piso.receiveShadow = true; solido(piso); cena.add(piso);
+
+    // ---------- teto, parede do fundo, pilares
+    var concreto = mat(0x161618, 0.92), escuro = mat(0x0c0c0d, 0.96);
+    var teto = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), escuro); teto.rotation.x = Math.PI / 2; teto.position.y = 3.3; cena.add(teto);
+    for (var vg = -6; vg <= 6; vg++) caixa(0.35, 0.45, 40, mat(0x161617, 0.95), vg * 2.7, 3.08, 0);        // vigas do teto
+    var parede = new THREE.Mesh(new THREE.PlaneGeometry(40, 3.3), concreto); parede.position.set(0, 1.65, -4.2); cena.add(parede);
+    caixa(40, 0.06, 0.04, mat(0xffffff, 0.4, 0, 0xf4f4f6, 2.2), 0, 1.05, -4.17);                            // filete de LED na parede
+    caixa(40, 0.9, 0.05, mat(0x2a2a2d, 0.85), 0, 0.45, -4.17);                                              // rodapé
+    for (var p = -2; p <= 2; p++) {
+      var px = p * 5.4 + 2.7;
+      var pil = caixa(0.55, 3.3, 0.55, concreto, px, 1.65, -3.6); pil.castShadow = true; pil.receiveShadow = true;
+      caixa(0.57, 0.04, 0.57, mat(0xffffff, 0.4, 0, 0xeeeeef, 1.8), px, 1.2, -3.6);                         // anel de luz no pilar
+      halo(px, 1.2, -3.25, 0.9, 0xffffff, 0.25);
+    }
+
+    // ---------- vagas e sinalização (cinzas, com o claro só no que importa)
+    var faixa = mat(0xd8d8dc, 0.6, 0, 0x55555a, 0.6);
+    for (var v = -3; v <= 3; v++) solido(caixa(0.09, 0.004, 5.2, faixa, v * 2.7 + 1.35, 0.004, -1.5));
+    solido(caixa(40, 0.004, 0.08, mat(0x8b8b91, 0.7), 0, 0.004, 2.4));
+    solido(caixa(1.0, 0.12, 0.16, mat(0x2c2c2f, 0.8), 0, 0.06, -3.55));                                            // batente da vaga
+    var placa = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.7), new THREE.MeshBasicMaterial({ transparent: true,
+      map: texCanvas(256, 100, function (x) { x.fillStyle = '#7d7d83'; x.font = 'bold 72px -apple-system, Arial'; x.textAlign = 'center'; x.fillText('G2 · 14', 128, 76); }) }));
+    placa.position.set(0, 2.25, -4.15); cena.add(placa);
+
+    // ---------- luminárias: barras acesas, halo (efeito de brilho) e poça de luz no chão
+    var luminarias = [];
+    for (var l = -3; l <= 3; l++) {
+      var lx = l * 3.2;
+      var lum = caixa(1.7, 0.05, 0.14, mat(0xffffff, 0.3, 0, 0xffffff, 2.6), lx, 3.24, 0.4);
+      luminarias.push({ m: lum.material, base: 2.6, fase: Math.random() * 10, falha: l === 2 });
+      caixa(1.7, 0.05, 0.14, mat(0xffffff, 0.3, 0, 0xf0f0f2, 2.2), lx, 3.24, -2.6);
+      pocaDeLuz(lx, 0.4, 3.2, 0.13); pocaDeLuz(lx, -2.6, 3.0, 0.11);
+    }
+
+    // ---------- iluminação de estúdio: luz de cima, recorte por trás e preenchimento frio
+    var ceuGar = new THREE.HemisphereLight(0x8e98b0, 0x050506, 0.12); cena.add(ceuGar);
+    var topo = new THREE.SpotLight(0xfff0d2, 2.2, 14, Math.PI / 5, 0.6, 1.5); topo.position.set(0, 3.2, -0.6); topo.target.position.set(0, 0, -1.3); cena.add(topo); cena.add(topo.target);
+    topo.castShadow = true; topo.shadow.mapSize.set(SOMBRA_TOPO, SOMBRA_TOPO); topo.shadow.bias = -0.0004; topo.shadow.radius = 4;
+    // farol de vigia: varre a garagem devagar e faz as sombras andarem
+    var vigia = new THREE.SpotLight(0xffe7bf, 2.0, 16, Math.PI / 9, 0.5, 1.4); vigia.position.set(3.5, 3.0, 1.5); cena.add(vigia); cena.add(vigia.target);
+    vigia.castShadow = !LEVE; vigia.shadow.mapSize.set(SOMBRA, SOMBRA); vigia.shadow.bias = -0.0004;
+    var vigiaHalo = halo(3.5, 3.0, 1.5, 0.9, 0xffffff, 0.6);
+    var recorte = new THREE.SpotLight(0xe8e8ec, 2.6, 14, Math.PI / 6, 0.7, 1.5); recorte.position.set(-1.5, 2.8, -4.0); recorte.target.position.set(0, 0.6, -1.3); cena.add(recorte); cena.add(recorte.target);
+    recorte.castShadow = !LEVE; recorte.shadow.mapSize.set(SOMBRA, SOMBRA); recorte.shadow.bias = -0.0004;
+    // poeira flutuando na luz (no ASCII vira pontinhos andando)
+    var NP = POEIRA, pg = new THREE.BufferGeometry(), pp = new Float32Array(NP * 3);
+    for (var ip = 0; ip < NP; ip++) { pp[ip * 3] = (Math.random() - 0.5) * 9; pp[ip * 3 + 1] = Math.random() * 3.1; pp[ip * 3 + 2] = -1.3 + (Math.random() - 0.5) * 7; }
+    pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    var poeira = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xdedee2, size: 0.03, transparent: true, opacity: 0.55, depthWrite: false })); cena.add(poeira);
+    var frente = new THREE.PointLight(0xdcdce2, 0.6, 9, 2); frente.position.set(2.5, 1.6, 2.0); cena.add(frente);
+    // rampa de saída ao fundo, à esquerda: por ela entra a luz de fora (sol de dia, poste à noite)
+    var rampa = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    rampa.position.set(-9.5, 1.2, -4.16); cena.add(rampa);
+    var luzRampa = new THREE.SpotLight(0xfff1d6, 0, 22, Math.PI / 4, 0.8, 1.2);
+    luzRampa.position.set(-9.5, 2.6, -3.9); luzRampa.target.position.set(-1.5, 0, 0.5); cena.add(luzRampa); cena.add(luzRampa.target);
+    luzRampa.castShadow = !LEVE; luzRampa.shadow.mapSize.set(SOMBRA, SOMBRA); luzRampa.shadow.bias = -0.0004;
+    var luzDia = 0.5;
+    function horaNaGaragem() {
+      var S = solAgora(), noite = 1 - S.dia; luzDia = S.dia;
+      // luz de fora: forte e branca ao meio-dia, dourada no fim de tarde, azulada e fraca à noite
+      var corFora = new THREE.Color(S.dourado > 0.3 ? 0xffc98a : (S.dia > 0.2 ? 0xfff4e0 : 0x7d8cc0));
+      luzRampa.color.copy(corFora); luzRampa.intensity = 0.4 + 3.2 * S.dia;
+      rampa.material.color.copy(corFora).multiplyScalar(0.12 + 0.4 * S.dia);
+      // luzes internas: mais quentes de dia, mais frias e fortes à noite (são o que ilumina)
+      topo.color.set(S.dia > 0.5 ? 0xffd89a : 0xffe2b8); topo.intensity = 2.0 + 0.6 * noite;
+      vigia.color.set(S.dourado > 0.3 ? 0xffc070 : 0xffd590);
+      ceuGar.color.set(S.dia > 0.2 ? 0x8a8e98 : 0x6c78a0); ceuGar.intensity = 0.14 + 0.1 * S.dia;
+    }
+    horaNaGaragem(); setInterval(horaNaGaragem, 5000);
+    cena.traverse(function (o) { if (o.isLight) o.layers.enableAll(); });
+
+    // ---------- sombra de contato sob o carro
+    var sombra = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.9), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
+      map: texCanvas(128, 128, function (x, w, h) { var g = x.createRadialGradient(64, 64, 6, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }) }));
+    sombra.rotation.x = -Math.PI / 2; sombra.position.set(0, 0.014, -1.3); solido(sombra); cena.add(sombra);
+
+    var carro = new THREE.Group(); carro.position.set(0, 0, -1.3); cena.add(carro);
+    var ctl = new THREE.OrbitControls(cam, box);   // os gestos valem no 3D normal e no ASCII
+    ctl.target.set(0, 0.7, -1.3); ctl.enableDamping = true; ctl.dampingFactor = 0.08; ctl.enablePan = false;
+    ctl.minDistance = 2.2; ctl.maxDistance = 9; ctl.maxPolarAngle = Math.PI * 0.49; ctl.autoRotate = true; ctl.autoRotateSpeed = 0.5;
+    cam.position.set(4.6, 1.7, 3.6); ctl.update();
+
+    var luzesCarro = [], pecasCarro = [], listas = null, ultimoAscii = 0, halosCarro = [];
+    new THREE.GLTFLoader().load('/carro_hrv.glb', function (gl) {
+      carro.add(gl.scene);
+      gl.scene.traverse(function (o) {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; pecasCarro.push(o); }
+        if (o.material && reflexoCarro) { o.material.envMap = reflexoCarro; o.material.envMapIntensity = 0.7; o.material.needsUpdate = true; }
+        if (o.material && /^(LED|Luz|NeblinaLED)$/.test(o.material.name)) { o.material.emissiveIntensity = 2.2; luzesCarro.push(o.material); }
+      });
+      halosCarro = acenderFarois(gl.scene, texHalo);
+      listas = null;
+      $('carga').style.display = 'none';
+    }, function (ev) { $('carga').textContent = 'Abrindo a garagem… ' + (ev.loaded / 1048576).toFixed(1) + ' MB'; },
+       function () { $('carga').textContent = 'Modelo não encontrado (carro_hrv.glb na pasta do painel)'; });
+
+    var anim = null, dentro = false;
+    function ajustar() {
+      var w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+      cam.aspect = w / h; cam.fov = dentro ? 64 : (h > w ? 48 : 34); cam.updateProjectionMatrix(); rend.setSize(w, h); if (ascii) ascii.setSize(w, h);
+    }
+    reajustar.push(ajustar); ajustar();
+    function voar(p, t, dur, fim) {
+      anim = { p0: cam.position.clone(), t0: ctl.target.clone(), p1: new THREE.Vector3(p[0], p[1], p[2]), t1: new THREE.Vector3(t[0], t[1], t[2]),
+               ini: Date.now(), dur: dur || 900, fim: fim };
+    }
+    var vistas = { frente: [[0.9, 1.15, 4.8], [0, 0.65, -1.3]], lateral: [[5.0, 1.3, -1.1], [0, 0.7, -1.3]],
+                   traseira: [[-0.8, 1.4, -5.8], [0, 0.75, -1.3]], interior: [[0, 1.22, -2.05], [0.05, 0.98, -0.3]] };
+    var bv = document.querySelectorAll('[data-vista]');
+    for (var q = 0; q < bv.length; q++) bv[q].onclick = function () {
+      var v = vistas[this.getAttribute('data-vista')]; ctl.autoRotate = false;
+      dentro = this.getAttribute('data-vista') === 'interior'; ctl.minDistance = dentro ? 0.05 : 2.2; ajustar(); voar(v[0], v[1]);
+    };
+    $('btnLuzes').onclick = function () {
+      var on = !temClasse(this, 'on'); if (on) addClasse(this, 'on'); else tirarClasse(this, 'on');
+      for (var i = 0; i < luzesCarro.length; i++) luzesCarro[i].emissiveIntensity = on ? 2.2 : 0;
+      for (var j = 0; j < halosCarro.length; j++) halosCarro[j].visible = on;
+    };
+    g = {
+      perto: function () { dentro = false; ctl.minDistance = 2.2; ctl.autoRotate = true; ajustar(); voar([4.6, 1.7, 3.6], [0, 0.7, -1.3], 900); },
+      recuar: function (fim) { ctl.autoRotate = false; ctl.minDistance = 2.2; ctl.maxDistance = 30; dentro = false; ajustar();
+                               voar([0.6, 3.0, 9.5], [0, 0.6, -1.3], 1100, function () { ctl.maxDistance = 9; if (fim) fim(); }); }
+    };
+    (function quadro() {
+      requestAnimationFrame(quadro);
+      if (estado !== 'garagem' && !anim) return;          // fora da garagem: não gasta bateria
+      ctl.enabled = temClasse(card, 'cheio');
+      if (anim) {
+        var i = Math.min(1, (Date.now() - anim.ini) / anim.dur), k = i < 0.5 ? 2 * i * i : 1 - Math.pow(-2 * i + 2, 2) / 2;
+        cam.position.lerpVectors(anim.p0, anim.p1, k); ctl.target.lerpVectors(anim.t0, anim.t1, k);
+        if (i >= 1) { var f = anim.fim; anim = null; if (f) f(); }
+      }
+      // ---------- tudo se mexendo: vigia varrendo, lâmpada falhando, poeira subindo
+      var t = Date.now() / 1000;
+      vigia.target.position.set(Math.sin(t * 0.35) * 4.0, 0, -1.3 + Math.cos(t * 0.27) * 2.2);
+      vigiaHalo.material.opacity = 0.45 + 0.15 * Math.sin(t * 3.0);
+      for (var li = 0; li < luminarias.length; li++) {
+        var L = luminarias[li], v = 1;
+        if (L.falha) v = (Math.sin(t * 23 + L.fase) > 0.55 || Math.random() < 0.04) ? 0.15 : 1;   // fluorescente piscando
+        else v = 0.92 + 0.08 * Math.sin(t * 1.7 + L.fase);
+        L.m.emissiveIntensity = L.base * v;
+      }
+      for (var ip2 = 0; ip2 < NP; ip2++) {
+        pp[ip2 * 3 + 1] += 0.0016 + 0.001 * Math.sin(t + ip2);
+        pp[ip2 * 3] += 0.0012 * Math.sin(t * 0.5 + ip2 * 1.7);
+        if (pp[ip2 * 3 + 1] > 3.1) pp[ip2 * 3 + 1] = 0.05;
+      }
+      pg.attributes.position.needsUpdate = true;
+      ctl.update();
+      if (ascii && modoAscii) {
+        if (!listas) {                                  // separa uma vez: o que vira ASCII e o que fica sólido
+          listas = { amb: [], sol: [] };
+          cena.traverse(function (o) {
+            if (!o.material || o === undefined) return;
+            var ehCarro = false, p = o; while (p) { if (p === carro) { ehCarro = true; break; } p = p.parent; }
+            if (ehCarro || o.userData.solido) listas.sol.push(o); else listas.amb.push(o);
+          });
+        }
+        var agoraA = Date.now();
+        if (agoraA - ultimoAscii > 50) {               // ASCII a ~20 quadros/s (é o que mais pesa)
+          ultimoAscii = agoraA;
+          // 1) ambiente em ASCII: carro e chão não pintam, mas o carro continua fazendo sombra
+          for (var a1 = 0; a1 < listas.sol.length; a1++) listas.sol[a1].material.colorWrite = false;
+          cena.background = null; rend.setClearColor(0x000000, 1); rend.toneMappingExposure = 2.6 + 1.2 * luzDia;
+          ascii.domElement.style.display = 'block'; ascii.render(cena, cam);
+          // onde a luz bate (caracteres densos) fica claro e amarelado; na sombra (caracteres leves) fica cinza
+          var td = ascii.domElement.querySelector('td');
+          if (td) td.innerHTML = colorirAscii(td.innerHTML);
+          for (var a2 = 0; a2 < listas.sol.length; a2++) listas.sol[a2].material.colorWrite = true;
+        }
+        // 2) chão e carro sólidos por cima; as paredes só "tapam" (profundidade), sem pintar
+        for (var a3 = 0; a3 < listas.amb.length; a3++) listas.amb[a3].material.colorWrite = false;
+        cena.background = null; rend.setClearColor(0x000000, 0); rend.toneMappingExposure = 1.0;
+        rend.render(cena, cam);
+        for (var a4 = 0; a4 < listas.amb.length; a4++) listas.amb[a4].material.colorWrite = true;
+      } else {
+        if (ascii) ascii.domElement.style.display = 'none';
+        cena.background = fundo; rend.setClearColor(0x070708, 1); rend.render(cena, cam);
+      }
+    })();
+  }
+  function garagemCameraPerto() { if (g) g.perto(); }
+  function garagemRecuar(fim) { if (g) g.recuar(fim); else fim(); }
+  iniciarGaragem();
+
+  // ===================== SOL (a luz da garagem segue a hora do dia na sua cidade) =====================
+  var cid = ler('cidade', { nome: 'São Paulo', lat: -23.5614, lon: -46.6559 });
+  var pos = { lat: cid.lat, lng: cid.lon };
+  function rad(x) { return x * Math.PI / 180; }
+  // ---------- sol: onde está agora (azimute/altura) e as cores da hora
+  function solAgora() {
+    var p0 = pos || { lat: -23.55, lng: -46.63 };
+    var d = new Date(), lat = rad(p0.lat), dia = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+    var horaUTC = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+    var g = 2 * Math.PI / 365 * (dia - 1 + (horaUTC - 12) / 24);
+    var eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    var dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g);
+    var ha = rad(((horaUTC * 60 + eq + 4 * p0.lng) / 4) - 180);
+    var cz = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+    var zen = Math.acos(Math.max(-1, Math.min(1, cz))), altura = 90 - zen * 180 / Math.PI;
+    var az = Math.acos(Math.max(-1, Math.min(1, (Math.sin(lat) * Math.cos(zen) - Math.sin(dec)) / (Math.cos(lat) * Math.sin(zen) || 1e-6)))) * 180 / Math.PI;
+    az = ha > 0 ? (az + 180) % 360 : (540 - az) % 360;
+    var diaK = Math.max(0, Math.min(1, (altura + 4) / 18));          // 0 = noite, 1 = dia pleno
+    var dourado = Math.max(0, 1 - Math.abs(altura - 6) / 10);       // perto do nascer/pôr do sol
+    return { azimute: az, altura: altura, dia: diaK, dourado: dourado,
+             forca: 0.25 + 1.0 * diaK, corLuz: dourado > 0.3 ? 0xffd9a0 : (diaK > 0.2 ? 0xfff4e0 : 0x9aa6c8) };
+  }
+})();
+</script>
+</body>
+</html>
